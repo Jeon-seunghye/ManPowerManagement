@@ -1,0 +1,61 @@
+.ks-steps{margin:-8px 0 14px}
+.ks-panel{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:20px 22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.ks-panel+.ks-panel{margin-top:14px}
+.ks-panel h3 .counter{margin-left:6px;vertical-align:2px}
+.ks-drop{min-height:250px;gap:9px}.ks-drop.is-over{border-color:var(--color-primary);background:color-mix(in srgb,var(--color-primary) 7%,var(--color-bg))}
+.ks-drop .loader{margin-bottom:6px}.ks-drop b{overflow-wrap:anywhere}
+.ks-notes{list-style:none;margin:0;padding:0;display:grid;gap:7px;font-size:12px;color:var(--color-muted);line-height:1.55}
+.ks-notes li{display:flex;gap:8px;align-items:flex-start}.ks-notes svg{flex:none;margin-top:2px;color:var(--color-primary)}
+.ks-review{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.ks-review.with-original{grid-template-columns:minmax(0,1.25fr) minmax(320px,1fr)}
+.ks-main{min-width:0}
+.ks-file{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--color-muted)}
+.ks-file>svg{color:var(--color-primary)}.ks-file b{color:var(--color-text);font-size:13px;overflow-wrap:anywhere}.ks-file>span{margin-right:auto}
+.ks-file .outline-btn{height:30px;font-size:11px;text-decoration:none}
+.ks-pages{list-style:none;display:flex;flex-wrap:wrap;gap:7px;margin:0;padding:0}
+.ks-pages li{display:flex;align-items:center;gap:8px;padding:5px 10px;font-size:11px;color:var(--color-text-2);background:var(--color-bg);border:1px solid var(--color-border);border-radius:var(--radius-pill)}
+.ks-pages b{font-weight:600;color:var(--color-text)}.ks-pages em{font-style:normal;color:var(--color-accent)}
+.ks-warnings{margin:0;color:var(--color-accent)}
+.ks-warnings ul{display:block;max-height:none;margin:6px 0 0;padding-left:16px;list-style:disc;color:var(--color-text-2);font-size:12px}
+.ks-grade{display:flex;align-items:center;gap:14px;padding:13px 15px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-bg)}
+.ks-grade>.grade-badge{font-size:15px;padding:6px 15px}
+.ks-grade>div{display:flex;flex-direction:column;gap:3px;min-width:0}.ks-grade b{font-size:15px;font-weight:600}
+.ks-grade span{font-size:12px;color:var(--color-text-2)}.ks-grade small{font-size:11px;color:var(--color-muted);line-height:1.5}
+.ks-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.ks-table-wrap{overflow-x:auto;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-bg)}
+.ks-table{width:100%;font-size:12px;text-align:left;border-collapse:collapse}
+.ks-table th{padding:8px 6px;font-size:11px;font-weight:600;color:var(--color-text-2);background:var(--color-surface-2);white-space:nowrap;border-bottom:1px solid var(--color-border)}
+.ks-table td{padding:5px 4px;border-bottom:1px solid var(--color-border);vertical-align:middle}
+.ks-table th:first-child,.ks-table td:first-child{padding-left:10px}.ks-table td:last-child{padding-right:8px}
+.ks-table .pf-input{height:30px;padding:0 7px;font-size:12px;background:var(--color-surface)}
+.ks-table input[type=date].pf-input{width:122px;font-family:var(--font-mono);font-size:11px;padding:0 5px}
+.ks-table textarea.ks-long{height:auto;min-height:42px;padding:5px 7px;line-height:1.4;resize:vertical;font-family:inherit}
+.ks-no{width:26px;color:var(--color-muted);font:11px var(--font-mono)}
+.ks-check{width:15px;height:15px;accent-color:var(--color-primary);display:block;margin:auto}
+.ks-state{white-space:nowrap;font:11px var(--font-mono);color:var(--color-muted)}.ks-state small{margin-left:5px;font-size:10px}
+.ks-tag{display:inline-block;margin-left:6px;padding:1px 6px;font:10px var(--font-sans);border-radius:var(--radius-sm);border:1px solid var(--color-border);color:var(--color-text-2);background:var(--color-surface-2)}
+.ks-state .ks-tag:first-child{margin-left:0}
+.ks-tag.is-warn{color:var(--color-accent);border-color:color-mix(in srgb,var(--color-accent) 45%,var(--color-border));background:color-mix(in srgb,var(--color-accent) 10%,var(--color-surface))}
+.ks-tag.is-edited{color:var(--color-success)}
+.ks-table tr.is-flagged>td{background:color-mix(in srgb,var(--color-accent) 6%,var(--color-bg))}
+.ks-table tr.is-flagged>td:first-child{box-shadow:inset 3px 0 0 var(--color-accent)}
+.ks-table tr.is-flagged:has(+.ks-issue)>td{border-bottom:0}
+.ks-issue td{padding:0 6px 8px;font-size:11px;color:var(--color-accent);background:color-mix(in srgb,var(--color-accent) 6%,var(--color-bg))}
+.ks-issue svg{margin-right:5px;vertical-align:-2px}
+.ks-empty{margin:0;padding:14px;text-align:center;font-size:12px;color:var(--color-muted)}
+.ks-add{margin:7px 10px;font-size:11px}
+.ks-more>summary{cursor:pointer;font-size:14px;font-weight:600}.ks-more>summary span{margin-left:10px;font-size:11px;font-weight:400;color:var(--color-muted)}
+.ks-sub{display:flex;flex-direction:column;gap:7px}.ks-sub h4{margin:0;font-size:13px}
+.ks-modes{display:flex;flex-wrap:wrap;gap:18px}.ks-target{max-width:560px}
+.ks-accent{color:var(--color-accent)}
+.ks-panel .pf-hint{margin:0}.ks-panel .pf-hint .grade-badge{vertical-align:1px}
+.ks-confirm{align-items:flex-start;line-height:1.55;font-size:13px;color:var(--color-text)}.ks-confirm input{margin-top:3px;flex:none;width:15px;height:15px}
+.ks-confirm.is-warn{padding:10px 12px;font-size:12px;border:1px solid color-mix(in srgb,var(--color-accent) 40%,var(--color-border));border-radius:var(--radius-sm);background:color-mix(in srgb,var(--color-accent) 8%,var(--color-surface))}
+.ks-confirm b{font-weight:600;color:var(--color-accent)}
+.ks-apply-foot{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.ks-apply-foot>span{margin-right:auto;font-size:12px;color:var(--color-muted)}
+.ks-original{position:sticky;top:78px;display:flex;flex-direction:column;height:calc(100vh - 96px);border:1px solid var(--color-border);border-radius:var(--radius-lg);overflow:hidden;background:var(--color-surface)}
+.ks-original>div{display:flex;align-items:center;gap:10px;padding:9px 12px;font-size:12px;border-bottom:1px solid var(--color-border)}
+.ks-original>div span{margin-right:auto;color:var(--color-muted);font-size:11px}
+.ks-original iframe{flex:1;width:100%;border:0;background:#fff}
+@media(max-width:1180px){.ks-review.with-original{grid-template-columns:minmax(0,1fr)}.ks-original{position:static;height:70vh;order:-1}}
+@media(max-width:640px){.ks-panel{padding:15px}.ks-grade{align-items:flex-start;flex-direction:column}}

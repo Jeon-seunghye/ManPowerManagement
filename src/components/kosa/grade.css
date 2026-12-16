@@ -1,0 +1,7 @@
+.grade-badge{--grade-color:var(--color-info);display:inline-flex;align-items:center;flex:none;font-size:10px;font-weight:600;line-height:1.35;padding:2px 7px;border-radius:var(--radius-pill);white-space:nowrap;color:var(--grade-color);background:color-mix(in srgb,var(--grade-color) 12%,var(--color-surface));border:1px solid color-mix(in srgb,var(--grade-color) 38%,var(--color-border))}
+.grade-badge.g2{--grade-color:var(--color-success)}
+.grade-badge.g3{--grade-color:var(--color-accent)}
+.grade-badge.g4{--grade-color:var(--chart-4)}
+.grade-badge.is-small{font-size:9px;padding:1px 5px}
+.person-name{display:inline-flex;align-items:center;gap:5px;min-width:0}
+.table-person b .grade-badge{margin-left:6px;vertical-align:1px}

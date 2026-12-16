@@ -1,0 +1,20 @@
+.accounts-modal{max-width:640px}
+.accounts-box{display:grid;gap:13px;padding:15px;border:1px solid var(--color-border);background:var(--color-bg);border-radius:var(--radius-md)}
+.accounts-section-title{display:flex;align-items:center;gap:8px}.accounts-section-title>svg{color:var(--color-primary)}
+.accounts-box h3,.accounts-section-title h3{font-size:14px;margin:0}
+.accounts-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.accounts-field{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:12px;color:var(--color-text-2)}
+.accounts-field input{min-width:0;width:100%;height:36px;padding:0 10px;border:1px solid var(--color-border-strong);border-radius:var(--radius-sm);background:var(--color-surface);color:var(--color-text);font-size:13px}
+.accounts-field small,.accounts-copy{font-size:11px;color:var(--color-muted);line-height:1.5;overflow-wrap:anywhere}.accounts-copy b{color:var(--color-text-2)}
+.accounts-password{grid-column:1 / -1}
+.accounts-actions{display:flex;justify-content:flex-end;gap:8px}.accounts-actions .accounts-danger{color:var(--color-danger);border-color:color-mix(in srgb,currentColor 34%,var(--color-border))}
+.accounts-directory{margin-top:18px}.accounts-list{list-style:none;margin:10px 0 0;padding:0;border:1px solid var(--color-border);border-radius:var(--radius-md)}
+.accounts-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:10px 12px}
+.accounts-row+.accounts-row{border-top:1px solid var(--color-border)}
+.accounts-identity{display:grid;gap:3px;overflow-wrap:anywhere;font-size:13px}.accounts-identity span{color:var(--color-muted);font-size:11px}
+.accounts-status{display:inline-flex;align-items:center;gap:4px;padding:3px 6px;color:var(--color-muted);background:var(--color-surface-2);font-size:10px;border-radius:var(--radius-pill);white-space:nowrap;justify-self:start}
+.accounts-status i{width:5px;height:5px;background:currentColor;border-radius:50%}.accounts-status.is-active{color:var(--color-success)}
+.accounts-row-actions{display:flex;gap:5px;flex-wrap:wrap}.accounts-row-actions .outline-btn{font-size:11px;height:29px;padding:0 8px;white-space:nowrap}
+.accounts-empty{padding:14px 0;color:var(--color-muted);font-size:12px}.accounts-empty .outline-btn{margin-top:8px}
+.accounts-notice{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--color-success)}
+@media(max-width:520px){.accounts-grid{grid-template-columns:1fr}.accounts-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}.accounts-row-actions{grid-column:1 / -1}.accounts-status{justify-self:end}}

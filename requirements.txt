@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+# KOSA certificate recognition: PP-OCRv5 models run locally through RapidOCR on ONNX Runtime
+rapidocr>=3.10
+onnxruntime>=1.20
+pypdfium2>=5
+numpy
+opencv-python-headless
