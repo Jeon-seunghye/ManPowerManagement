@@ -209,7 +209,8 @@ export default function KosaImport({people, user, departments, target, onApplied
       <ul className="ks-notes"><li><Icon name="shield" size={13}/>{engine.remote
           ? <>인식을 위해 증명서의 쪽 이미지를 <b>NVIDIA API({engine.host})</b>로 전송합니다. 이 서버에는 원본 PDF를 저장하지 않습니다.</>
           : '인식은 이 서버 안에서만 처리하며, 원본 PDF는 저장하지 않습니다.'}</li>
-        <li><Icon name="eye" size={13}/>스캔본은 글자를 잘못 읽을 수 있습니다. 인식 결과를 원본과 대조해 확인한 뒤에만 인력 정보에 반영됩니다.</li>
+        <li><Icon name="eye" size={13}/>스캔본은 글자를 잘못 읽을 수 있습니다. 인식 결과를 원본과 대조해 확인한 뒤에만 인력 정보에 반영됩니다.{engine.remote
+          && ' NVIDIA 모델은 날짜의 숫자를 드물게 다르게 읽으며 경고 없이 지나갈 수 있으니, 근무·기술경력의 기간을 특히 확인해 주세요.'}</li>
         <li><Icon name="layers" size={13}/>등급은 KOSA에서 ‘확인’된 근무경력 기간의 합계로 계산합니다.</li></ul>
     </section></div>
 

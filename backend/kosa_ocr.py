@@ -237,20 +237,47 @@ def _recognise_remote(bgr):
     except nvidia_ocr.ApiError as exc:
         raise RecognitionError(str(exc)) from None
     lines = []
-    for text, score, x0, y0, x1, y1 in found:
-        line = Line(text=text, score=score, x0=x0, y0=y0, x1=x1, y1=y1, spaced=True)
-        line.chars = _spread_chars(text, x0, x1)
-        lines.append(line)
+    for words, score, x0, y0, x1, y1 in found:
+        for text, left, right in _apart(words, x0, x1, 0.3 * (y1 - y0)):
+            mark = score if any(char.isalnum() for char in text) else 1.0   # a lone "~" or "-" is often given
+            line = Line(text=text, score=mark, x0=left, y0=y0, x1=right, y1=y1, spaced=True)   # a low mark
+            line.chars = _spread_chars(text, left, right)
+            lines.append(line)
     return lines
+
+
+def _char_widths(text):
+    """Korean letters are taken as about twice as wide as digits and Latin letters."""
+    return [0.3 if char in ' |' else 1.0 if ord(char) >= 0x1100 else 0.55 for char in text]
+
+
+def _apart(text, left, right, inset):
+    """A box cut where the recogniser read a column line of the table as a bar: [(text, left, right)].
+
+    The text on either side of such a line belongs to two cells. Each part ends a little
+    short of where the line is thought to be, so that it lies in its own cell.
+    """
+    widths = _char_widths(text)
+    step = (right - left) / max(sum(widths), 1e-6)
+    parts, start, begin, x = [], 0, left, left
+    for index, (char, width) in enumerate(zip(text + '|', widths + [0.0])):
+        if char == '|':
+            part = text[start:index].strip()
+            if part:
+                first = begin + (inset if start else 0)
+                last = right if index == len(text) else x - inset
+                parts.append((part, first, max(last, first + 1)))
+            start, begin = index + 1, x + width * step
+        x += width * step
+    return parts
 
 
 def _spread_chars(text, left, right):
     """Where each character of a box probably stands, for cutting a box that a column line crosses.
 
-    The hosted recogniser does not say; Korean letters are taken as about twice as wide as
-    digits and Latin letters.
+    The hosted recogniser does not say, so the box is shared out by the usual widths.
     """
-    widths = [0.3 if char == ' ' else 1.0 if ord(char) >= 0x1100 else 0.55 for char in text]
+    widths = _char_widths(text)
     step = (right - left) / max(sum(widths), 1e-6)
     centres, x = [], left
     for char, width in zip(text, widths):
