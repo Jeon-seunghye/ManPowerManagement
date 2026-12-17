@@ -13,6 +13,8 @@ from fastapi.responses import JSONResponse
 # Also support `uvicorn main:app --app-dir backend` in addition to `backend.main:app`.
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from backend import envfile
+envfile.load()   # settings such as the NVIDIA API key, from the .env file beside run.bat
 from backend.career_metadata import preserve_career_metadata
 from backend import kosa, kosa_ocr
 from backend.models import (Agency, Career, MonthlyStatistic, Person, PersonInput, ProjectInput, check_month,
@@ -155,6 +157,12 @@ def recognise_certificate(data):
     return kosa.parse_pages(kosa_ocr.read_pdf(data))
 
 
+@app.get('/api/kosa/engine')
+def kosa_engine(user=Depends(current_user)):
+    """What reads the pages: the screen says so before a certificate is sent anywhere."""
+    return kosa_ocr.engine_info()
+
+
 @app.post('/api/kosa/recognize')
 async def recognize_kosa(request: Request, user=Depends(current_user)):
     """Read a scanned KOSA career certificate. Nothing is saved; the result is for review."""
@@ -168,6 +176,7 @@ async def recognize_kosa(request: Request, user=Depends(current_user)):
     result['record'] = kosa.with_summary(result['record'])
     result['grades'] = [{'grade': name, 'months': months} for name, months in kosa.GRADES]
     result['lowConfidence'] = kosa.LOW_CONFIDENCE
+    result['engine'] = kosa_ocr.engine_info()
     return result
 
 
@@ -187,6 +196,7 @@ def apply_kosa(request: kosa.KosaApply, user=Depends(current_user)):
     """Save a reviewed certificate onto one person; careers typed in by hand are kept."""
     record = model_dict(request.record)
     recognized_at = datetime.now().astimezone().isoformat(timespec='seconds')
+    engine = kosa_ocr.engine_info()['engine']
     try:
         for career in kosa.careers_from(record):
             Career(**career)
@@ -202,7 +212,7 @@ def apply_kosa(request: kosa.KosaApply, user=Depends(current_user)):
                     'company': new.company or record['company'] or '소속 미기재',
                     'department': new.department, 'position': new.position,
                     'certificateStatus': '업로드 대기', 'careers': [], 'assignments': [], 'isSample': False,
-                }, record, recognized_at)
+                }, record, recognized_at, engine)
                 person_id = insert_person(db, profile)
             else:
                 row = db.execute('SELECT id, profile FROM personnel WHERE id = ?', (request.personId,)).fetchone()
@@ -214,7 +224,7 @@ def apply_kosa(request: kosa.KosaApply, user=Depends(current_user)):
                 if kosa.squash(profile['name']) != kosa.squash(record['name']) and not request.confirmNameMismatch:
                     raise HTTPException(409, '증명서의 성명과 선택한 인력의 이름이 다릅니다. '
                                              '다른 사람의 증명서가 아닌지 확인해 주세요.')
-                profile = kosa.merge_into(profile, record, recognized_at)
+                profile = kosa.merge_into(profile, record, recognized_at, engine)
                 db.execute('UPDATE personnel SET profile = ? WHERE id = ?', (json_text(profile), person_id))
     except sqlite3.IntegrityError as exc:
         handle_duplicate(exc)

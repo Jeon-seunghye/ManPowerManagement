@@ -12,3 +12,6 @@ data/
 *.sqlite
 *.sqlite3
 *.log
+
+# Local settings with API keys
+.env

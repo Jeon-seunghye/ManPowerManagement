@@ -77,6 +77,9 @@ if defined NEED_NPM (
     copy /y package.json "node_modules\.package.installed" >nul
 )
 
+rem Settings such as the NVIDIA API key live in .env, which is not uploaded to Git.
+if not exist ".env" if exist ".env.example" copy /y ".env.example" ".env" >nul
+
 rem ---------- 4. Start the backend ----------
 echo [START] Starting the backend server...
 rem A program launched with "start /b" ignores Ctrl+C, so switch it back on

@@ -87,7 +87,7 @@ export default function PersonForm({person,onSave,onCancel,onKosa,lockedDepartme
         {tab==='assignments'&&<AssignmentFields rows={draft.assignments} errors={errors} monthly={monthly} initialAgency={initialAgency}
           onChange={assignments=>setDraft({...draft,assignments})}/>}
         {tab==='certificate'&&<section className="pf-panel"><div className="pf-section-heading"><div>
-          <h3>KOSA 경력증명서</h3><p>스캔한 경력증명서 PDF를 PP-OCRv5로 인식해 경력 이력과 기술등급에 반영합니다.</p></div></div>
+          <h3>KOSA 경력증명서</h3><p>스캔한 경력증명서 PDF를 인식해 경력 이력과 기술등급에 반영합니다.</p></div></div>
           {draft.kosa&&<div className="pf-kosa"><GradeBadge grade={draft.kosa.grade}/>
             <span>확인된 근무경력 <b>{monthsText(draft.kosa.workMonths)}</b></span><span>기술경력 <b>{draft.kosa.tech.length}건</b></span>
             <span>발급 <b>{draft.kosa.issuedOn||'-'}</b></span><span>반영 <b>{draft.kosa.recognizedAt?.slice(0,10)||'-'}</b></span></div>}

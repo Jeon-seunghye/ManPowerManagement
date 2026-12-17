@@ -9,6 +9,7 @@ foot of the page under the barcode.
 import io
 import os
 import unittest
+from unittest.mock import patch
 
 try:
     import numpy as np
@@ -208,6 +209,8 @@ def scanned(image, tilt):
 class DrawnCertificate(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # These tests read with the models on this computer, whatever key the .env file holds.
+        cls.enterClassContext(patch.dict(os.environ, {'NVIDIA_API_KEY': ''}))
         cls.pages = draw_pages()
 
     def recognise(self, pages):

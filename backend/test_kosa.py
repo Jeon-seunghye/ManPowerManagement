@@ -5,7 +5,9 @@ Every name, company and number below is made up for the tests.
 """
 import asyncio
 import json
+import os
 from unittest import IsolatedAsyncioTestCase, TestCase
+from unittest.mock import patch
 
 from backend import kosa
 from backend import test_workspace_access as base
@@ -288,6 +290,23 @@ class CertificateSaving(Workspace):
         self.assertEqual(status, 413)
         status, _ = await send_raw(admin, '/api/kosa/recognize', b'')
         self.assertEqual(status, 422)
+
+    async def test_screen_is_told_what_reads_the_pages(self):
+        await self.start_workspace()
+        await self.call(self.guest, 'GET', '/api/kosa/engine', 401)
+        admin = await self.admin()
+        person = await self.call(admin, 'POST', '/api/people', 201, profile('KOSA-1'))
+        request = {'personId': person['id'], 'record': record()}
+        with patch.dict(os.environ, {'NVIDIA_API_KEY': ''}):   # the key left empty: nothing leaves this computer
+            self.assertEqual(await self.call(admin, 'GET', '/api/kosa/engine', 200),
+                             {'engine': 'PP-OCRv5', 'remote': False, 'host': ''})
+            saved = await self.call(admin, 'POST', '/api/kosa/apply', 200, request)
+            self.assertEqual(saved['kosa']['engine'], 'PP-OCRv5')
+        with patch.dict(os.environ, {'NVIDIA_API_KEY': 'not-a-real-key', 'NVIDIA_OCR_URL': ''}):
+            self.assertEqual(await self.call(admin, 'GET', '/api/kosa/engine', 200),
+                             {'engine': 'NVIDIA nemotron-ocr-v2', 'remote': True, 'host': 'ai.api.nvidia.com'})
+            saved = await self.call(admin, 'POST', '/api/kosa/apply', 200, request)
+            self.assertEqual(saved['kosa']['engine'], 'NVIDIA nemotron-ocr-v2')
 
     async def test_summary_matches_saved_grade(self):
         await self.start_workspace()

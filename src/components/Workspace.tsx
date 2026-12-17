@@ -105,7 +105,7 @@ export default function Workspace({user,onLogout}:{user:WorkspaceUser;onLogout:(
         ['chart','월별 투입 현황','SI 사업과 연구과제 탭으로 구분해 조회합니다. 차트 막대를 선택하면 해당 월과 기관으로 목록과 표가 좁혀집니다.'],
         ['layers','투입률 관리','인력 한 명의 월간 합계는 모든 기관과 과제를 합해 최대 100%입니다. 월별 조정값은 기본 M/M보다 우선합니다.'],
         ['briefcase','사업 등록','사업 기간과 투입 인력을 한 번에 등록합니다. 이름을 입력하면 등록된 인력을 추천하고, 선택하면 M/M을 제외한 인력 정보가 자동으로 채워집니다.'],
-        ['file','KOSA 경력증명서','스캔한 경력증명서 PDF를 PP-OCRv5로 인식해 경력과 기술등급(초급·중급·고급·특급)을 반영합니다. 인식 결과는 원본과 대조한 뒤 반영되며 원본 PDF는 저장하지 않습니다.'],
+        ['file','KOSA 경력증명서','스캔한 경력증명서 PDF를 인식해 경력과 기술등급(초급·중급·고급·특급)을 반영합니다. 인식 결과는 원본과 대조한 뒤 반영되며 원본 PDF는 저장하지 않습니다.'],
       ].map(([icon,title,text])=><div key={title}><span><Icon name={icon}/></span><section><h3>{title}</h3><p>{text}</p></section></div>)}</div>
       <button className="primary-btn guide-done" onClick={()=>setDialog('')}>확인</button></Modal>}
     {store.notice&&<div className="toast" role="status"><Icon name="check" size={17}/>{store.notice}

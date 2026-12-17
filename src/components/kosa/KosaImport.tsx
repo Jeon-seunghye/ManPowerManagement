@@ -16,6 +16,8 @@ interface Recognition {
   record: KosaRecord; warnings: string[]; pages: PageNote[]
   grades: { grade: KosaGrade; months: number }[]; lowConfidence: number
 }
+/** What reads the pages; `remote` means they are sent to `host` for it. */
+interface Engine { engine: string; remote: boolean; host: string }
 type Row = KosaReview & { edited?: boolean } & Record<string, any>
 interface Column { key: string; label: string; kind?: 'long' | 'date' | 'check'; required?: boolean; width?: number }
 type Section = 'work' | 'tech' | 'licenses' | 'education' | 'training' | 'awards'
@@ -109,11 +111,17 @@ export default function KosaImport({people, user, departments, target, onApplied
   const [mismatchOk, setMismatchOk] = useState(false)
   const [original, setOriginal] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [engine, setEngine] = useState<Engine>({engine: 'PP-OCRv5', remote: false, host: ''})
   const inputRef = useRef<HTMLInputElement>(null)
   const request = useRef<AbortController>()
   const editable = useMemo(() => people.filter(p => !p.restricted), [people])
 
   useEffect(() => () => { request.current?.abort() }, [])
+  useEffect(() => {
+    let current = true
+    api('kosa/engine').then(r => r.ok ? r.json() : null).then(body => { if (current && body?.engine) setEngine(body) }).catch(() => {})
+    return () => { current = false }
+  }, [])
   useEffect(() => { if (fileUrl) return () => URL.revokeObjectURL(fileUrl) }, [fileUrl])
   useEffect(() => {
     if (stage !== 'reading') return
@@ -178,7 +186,7 @@ export default function KosaImport({people, user, departments, target, onApplied
   const drop = (e: DragEvent) => { e.preventDefault(); setDragging(false); void recognise(e.dataTransfer.files?.[0]) }
 
   const heading = <div className="page-heading"><div className="heading-copy">
-    <div className="eyebrow"><i/>KOSA CERTIFICATE · PP-OCRv5</div><h1>KOSA 경력증명서 인식</h1>
+    <div className="eyebrow"><i/>KOSA CERTIFICATE · {engine.engine}</div><h1>KOSA 경력증명서 인식</h1>
     <p>스캔한 소프트웨어기술자 경력증명서 PDF에서 경력을 읽어, 확인을 거친 뒤 인력 정보에 반영합니다.</p></div>
     <button type="button" className="outline-btn" onClick={onCancel}><Icon name="arrowLeft" size={15}/>대시보드로</button></div>
   const steps = <ol className="pf-steps ks-steps">{[['pick', '1 PDF 선택'], ['reading', '2 인식'], ['review', '3 확인 · 반영']].map(([key, text]) =>
@@ -186,8 +194,9 @@ export default function KosaImport({people, user, departments, target, onApplied
 
   if (stage !== 'review' || !record || !result) return <div className="pf-view ks-view">{heading}{steps}
     <section className="ks-panel">{stage === 'reading' ? <div className="pf-upload ks-drop" role="status">
-      <span className="loader"/><b>{file?.name}</b><p>PP-OCRv5로 모든 쪽을 인식하고 있습니다 · {seconds}초 경과</p>
-      <p className="pf-hint">한 쪽에 약 3초가 걸립니다. 처음 실행할 때는 인식 모델을 준비하느라 더 걸릴 수 있습니다.</p>
+      <span className="loader"/><b>{file?.name}</b><p>{engine.engine} 엔진으로 모든 쪽을 인식하고 있습니다 · {seconds}초 경과</p>
+      <p className="pf-hint">{engine.remote ? '쪽 이미지를 NVIDIA 서버로 보내 인식합니다. 네트워크와 서버 상태에 따라 한 쪽에 몇 초에서 수십 초가 걸립니다.'
+        : '한 쪽에 약 3초가 걸립니다. 처음 실행할 때는 인식 모델을 준비하느라 더 걸릴 수 있습니다.'}</p>
       <button type="button" className="outline-btn" onClick={restart}>인식 취소</button></div>
       : <div className={`pf-upload ks-drop${dragging ? ' is-over' : ''}`} onDragOver={e => { e.preventDefault(); setDragging(true) }}
           onDragLeave={() => setDragging(false)} onDrop={drop}>
@@ -197,7 +206,9 @@ export default function KosaImport({people, user, departments, target, onApplied
         <button type="button" className="primary-btn" onClick={() => inputRef.current?.click()}><Icon name="upload" size={15}/>PDF 선택</button>
         {target && <p className="pf-hint">반영 대상: <b>{target.name}</b> ({target.employeeId})</p>}</div>}
       {error && <div role="alert" className="pf-errors"><Icon name="alert" size={16}/>{error}</div>}
-      <ul className="ks-notes"><li><Icon name="shield" size={13}/>인식은 이 서버 안에서만 처리하며, 원본 PDF는 저장하지 않습니다.</li>
+      <ul className="ks-notes"><li><Icon name="shield" size={13}/>{engine.remote
+          ? <>인식을 위해 증명서의 쪽 이미지를 <b>NVIDIA API({engine.host})</b>로 전송합니다. 이 서버에는 원본 PDF를 저장하지 않습니다.</>
+          : '인식은 이 서버 안에서만 처리하며, 원본 PDF는 저장하지 않습니다.'}</li>
         <li><Icon name="eye" size={13}/>스캔본은 글자를 잘못 읽을 수 있습니다. 인식 결과를 원본과 대조해 확인한 뒤에만 인력 정보에 반영됩니다.</li>
         <li><Icon name="layers" size={13}/>등급은 KOSA에서 ‘확인’된 근무경력 기간의 합계로 계산합니다.</li></ul>
     </section></div>

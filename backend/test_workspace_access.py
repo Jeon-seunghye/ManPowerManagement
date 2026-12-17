@@ -95,6 +95,7 @@ class TestWorkspaceAccess(IsolatedAsyncioTestCase):
             'APP_DB_PATH': str(Path(scratch) / 'test.sqlite3'),
             'WORKBASE_ADMIN_USERNAME': 'admin',
             'WORKBASE_ADMIN_PASSWORD': ADMIN_PASSWORD,
+            'NVIDIA_API_KEY': '',   # tests never send anything to the hosted OCR, whatever .env holds
         }))
     async def start_workspace(self):
         from backend.main import app

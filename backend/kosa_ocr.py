@@ -8,6 +8,8 @@ import threading
 from dataclasses import dataclass, field
 from typing import List, Optional
 
+from . import nvidia_ocr
+
 RENDER_DPI = 200
 MAX_PAGES = 20
 MAX_BYTES = 20 * 1024 * 1024
@@ -32,6 +34,7 @@ class Line:
     ink_right: float = 0.0  # x just past the last dark pixel
     height: float = 0.0     # glyph height in pixels
     ink: float = 1.0        # share of the box that is black print; the watermark alone has none
+    spaced: bool = False    # the recogniser kept the word spaces, so none are restored from the pixels
     chars: list = field(default_factory=list, repr=False)   # (character, centre x), used once
 
     @property
@@ -65,12 +68,26 @@ class Page:
     skew: float = 0.0
 
 
+LOCAL_ENGINE = 'PP-OCRv5'
+REMOTE = object()   # stands for the hosted recogniser where the local engine is expected
 _engine = None
 _engine_lock = threading.Lock()
 _work_lock = threading.Lock()   # PDFium is not thread-safe; recognise one file at a time
 
 
+def engine_info():
+    """Which recogniser reads the pages, and the host they are sent to when it is not this computer."""
+    if nvidia_ocr.enabled():
+        return nvidia_ocr.describe()
+    return {'engine': LOCAL_ENGINE, 'remote': False, 'host': ''}
+
+
 def _load_engine():
+    """The hosted recogniser when an API key is set, otherwise the models on this computer."""
+    return REMOTE if nvidia_ocr.enabled() else _local_engine()
+
+
+def _local_engine():
     global _engine
     with _engine_lock:
         if _engine is None:
@@ -147,16 +164,26 @@ def _as_bgr(image):
 def _read_page(engine, bgr, number) -> Page:
     import cv2
     import numpy as np
+
+    def levelled(image):
+        """The page turned by the few degrees that make its lines run straight."""
+        height, width = image.shape[:2]
+        angle = _skew_angle(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY))
+        if abs(angle) < 0.15:
+            return image, 0.0
+        matrix = cv2.getRotationMatrix2D((width / 2, height / 2), angle, 1.0)
+        return cv2.warpAffine(image, matrix, (width, height), flags=cv2.INTER_CUBIC,
+                              borderMode=cv2.BORDER_CONSTANT, borderValue=(255, 255, 255)), angle
+
+    # Levelling comes first so that an upright page is recognised once only: with the hosted
+    # recogniser every pass is paid for.
+    bgr, skew = levelled(bgr)
     bgr, quarter, lines = _recognise_upright(engine, bgr)
+    if quarter in (1, 3):   # a page that lay on its side is levelled again now that it stands
+        bgr, again = levelled(bgr)
+        if again:
+            skew, lines = again, _recognise(engine, bgr)
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    skew = _skew_angle(gray)
-    if abs(skew) >= 0.15:
-        height, width = gray.shape
-        matrix = cv2.getRotationMatrix2D((width / 2, height / 2), skew, 1.0)
-        bgr = cv2.warpAffine(bgr, matrix, (width, height), flags=cv2.INTER_CUBIC,
-                             borderMode=cv2.BORDER_CONSTANT, borderValue=(255, 255, 255))
-        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-        lines = _recognise(engine, bgr)
     page = Page(number=number, width=int(gray.shape[1]), height=int(gray.shape[0]),
                 rotated=quarter * 90, skew=round(float(skew), 2))
     page.rows, page.loose = _layout(bgr, np.ascontiguousarray(gray), lines)
@@ -184,6 +211,8 @@ def _read_page(engine, bgr, number) -> Page:
 def _recognise(engine, bgr):
     """Run OCR and return text lines; spaces are restored later from the pixels."""
     import numpy as np
+    if engine is REMOTE:
+        return _recognise_remote(bgr)
     result = engine(np.ascontiguousarray(bgr))
     if result.boxes is None or result.txts is None:
         return []
@@ -199,6 +228,36 @@ def _recognise(engine, bgr):
         line.chars = _char_centres(chars)
         lines.append(line)
     return lines
+
+
+def _recognise_remote(bgr):
+    """Text lines from the hosted recogniser, which gives one box for a word or a line."""
+    try:
+        found = nvidia_ocr.read(bgr)
+    except nvidia_ocr.ApiError as exc:
+        raise RecognitionError(str(exc)) from None
+    lines = []
+    for text, score, x0, y0, x1, y1 in found:
+        line = Line(text=text, score=score, x0=x0, y0=y0, x1=x1, y1=y1, spaced=True)
+        line.chars = _spread_chars(text, x0, x1)
+        lines.append(line)
+    return lines
+
+
+def _spread_chars(text, left, right):
+    """Where each character of a box probably stands, for cutting a box that a column line crosses.
+
+    The hosted recogniser does not say; Korean letters are taken as about twice as wide as
+    digits and Latin letters.
+    """
+    widths = [0.3 if char == ' ' else 1.0 if ord(char) >= 0x1100 else 0.55 for char in text]
+    step = (right - left) / max(sum(widths), 1e-6)
+    centres, x = [], left
+    for char, width in zip(text, widths):
+        if char != ' ':
+            centres.append((char, x + width * step / 2))
+        x += width * step
+    return centres
 
 
 def _char_centres(chars):
@@ -312,7 +371,8 @@ def _measure_ink(gray, line, top=0, bottom=None):
     # Loosely set type has wide gaps everywhere; a word space must also stand out from the usual gap.
     usual = float(np.median([width for width, _ in blanks])) if len(blanks) >= 3 else 0.0
     gaps = [centre for width, centre in blanks if width >= SPACE_RATIO * line.height and width >= 1.5 * usual]
-    line.text = _restore_spaces(line.text, chars, gaps)
+    if not line.spaced:
+        line.text = _restore_spaces(line.text, chars, gaps)
 
 
 def _is_hangul(char):
@@ -364,9 +424,9 @@ def _split_at(line, edge):
                 break
             seen += 1
     return [Line(text=line.text[:cut].strip(), score=line.score, x0=line.x0, y0=line.y0, x1=edge - 1, y1=line.y1,
-                 chars=line.chars[:count]),
+                 chars=line.chars[:count], spaced=line.spaced),
             Line(text=line.text[cut:].strip(), score=line.score, x0=edge + 1, y0=line.y0, x1=line.x1, y1=line.y1,
-                 chars=line.chars[count:])]
+                 chars=line.chars[count:], spaced=line.spaced)]
 
 
 def _rules(binary, scale):

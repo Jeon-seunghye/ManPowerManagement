@@ -596,10 +596,10 @@ def careers_from(record):
              'source': SOURCE, 'verified': work['verified']} for work in record['work']]
 
 
-def merge_into(profile, record, recognized_at):
+def merge_into(profile, record, recognized_at, engine=ENGINE):
     """Replace what an earlier certificate supplied; keep careers the user typed in."""
     typed = [career for career in profile.get('careers', []) if career.get('source') != SOURCE]
     profile['careers'] = careers_from(record) + typed
     profile['certificateStatus'] = '인식 완료'
-    profile['kosa'] = {**record, 'recognizedAt': recognized_at, 'engine': ENGINE}
+    profile['kosa'] = {**record, 'recognizedAt': recognized_at, 'engine': engine}
     return profile
