@@ -116,6 +116,58 @@ class CertificateParsing(TestCase):
         self.assertEqual([(e['school'], e['degree']) for e in record['education']], [('가나대학교', '학사')])
         self.assertEqual(len(record['work']), 2)
 
+    def test_personal_details_survive_a_lost_column_line(self):
+        cases = {
+            # the line between the name and the next label was not found
+            'value joined to the next label': (
+                make_row(100, [10, 130, 520, 900], ['성명', '홍길동생년월일', '1990.01.02']),
+                make_row(160, [60, 130, 520, 900], ['회사명', '(주)가나다 사업자등록번호', '000-00-00000'])),
+            # the line between a label and its value was not found
+            'label joined to its value': (
+                make_row(100, [10, 330, 520, 900], ['성명 홍길동', '생년월일', '1990.01.02']),
+                make_row(160, [60, 520, 900], ['회사명 (주)가나다 사업자등록번호', '000-00-00000'])),
+            'no column line at all': (
+                make_row(100, [10, 900], ['성명 홍길동 생년월일 1990.01.02']),
+                make_row(160, [60, 900], ['회사명 (주)가나다 사업자등록번호 000-00-00000'])),
+        }
+        for name, (person, workplace) in cases.items():
+            with self.subTest(name):
+                page = first_page()
+                page.rows[0], page.rows[1] = person, workplace
+                record = kosa.parse_pages([page, second_page()])['record']
+                self.assertEqual((record['name'], record['birthDate'], record['company']),
+                                 ('홍길동', '1990-01-02', '(주)가나다'))
+                self.assertEqual(len(record['work']), 2)
+
+    def test_column_heading_is_not_taken_for_the_workplace(self):
+        heading = make_row(300, WORK, ['확인여부', '근무기간', '회사명', '담당업무', '부서/직위'])
+        self.assertEqual(kosa.personal_details(kosa.split_cells(heading)), {})
+        blank = make_row(160, [60, 130, 330, 520, 900], ['회사명', '', '사업자등록번호', '000-00-00000'])
+        self.assertEqual(kosa.personal_details(kosa.split_cells(blank)), {})
+
+    def test_hidden_line_and_stray_line_in_one_row(self):
+        # Under the watermark one column line is missed and a stroke is taken for another:
+        # the row still has seven cells, in the wrong places.
+        page = first_page()
+        wrong = [60, 330, 470, 490, 600, 730, 800, 900]
+        page.rows[11] = Row(top=760, bottom=820, left=60, right=900, bounds=wrong, lines=page.rows[11].lines)
+        tech = kosa.parse_pages([page, second_page()])['record']['tech'][0]
+        self.assertEqual((tech['verified'], tech['project'], tech['start'], tech['end'], tech['client']),
+                         (True, '2021년 통합시스템 운영 및 유지관리', '2021-01-01', '2021-12-31', '가나시'))
+
+    def test_single_row_continued_on_the_next_page(self):
+        # With one row on the page there is no inner ruling line, so the row reaches
+        # across the empty cell that holds the section label on the first page.
+        only = make_row(100, TECH, ['확인', '플랫폼 고도화 사업', '2020.02.01 ~ 2020.11.30', '다라청', '(주)가나다', '과장',
+                                    'IT품질관리>IT품질관리'])
+        only.left, only.bounds = 10, [10] + TECH
+        closing = make_row(260, [10, 900], [[('위 사실을 증명합니다.', 0), ('2024년 5월 7일', 0)]])
+        result = kosa.parse_pages([first_page(), Page(number=2, width=1000, height=1400, rows=[only, closing])])
+        self.assertEqual([(t['project'], t['start'], t['end'], t['page']) for t in result['record']['tech']],
+                         [('2021년 통합시스템 운영 및 유지관리', '2021-01-01', '2021-12-31', 1),
+                          ('플랫폼 고도화 사업', '2020-02-01', '2020-11-30', 2)])
+        self.assertFalse([warning for warning in result['warnings'] if '열을 나누지' in warning], result['warnings'])
+
     def test_unreadable_period_is_flagged_not_guessed(self):
         page = first_page()
         page.rows[4] = make_row(360, WORK, ['확인', '2020.01.01 ~', '(주)가나다', 'SW개발>응용SW개발', '개발팀/과장'])

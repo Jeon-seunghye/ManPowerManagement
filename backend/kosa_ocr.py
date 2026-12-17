@@ -159,11 +159,17 @@ def _read_page(engine, bgr, number) -> Page:
         lines = _recognise(engine, bgr)
     page = Page(number=number, width=int(gray.shape[1]), height=int(gray.shape[0]),
                 rotated=quarter * 90, skew=round(float(skew), 2))
-    page.rows, page.loose = _layout(np.ascontiguousarray(gray), lines)
+    page.rows, page.loose = _layout(bgr, np.ascontiguousarray(gray), lines)
     darkness = bgr.max(axis=2)   # black print only: the coloured watermark stays bright in one channel
-    everything = page.loose + [line for row in page.rows for line in row.lines]
-    for line in everything:
+    for line in page.loose:
         _measure_ink(darkness, line)
+    for row in page.rows:
+        for line in row.lines:
+            # Print belongs to the row it stands in. The watermark's letters are taller than a
+            # row: measured over their whole box they would borrow the print of the rows above
+            # and below, and pass for text.
+            _measure_ink(darkness, line, row.top + 2, row.bottom - 1)
+    everything = page.loose + [line for row in page.rows for line in row.lines]
     # Pieces of the watermark are read as text too. They hold no black print, unlike
     # every real line; on a washed-out scan nothing is dropped.
     usual = float(np.median([line.ink for line in everything])) if everything else 0.0
@@ -258,12 +264,16 @@ def _skew_angle(gray):
     return best if abs(best) < 5 and sharpness(best) > sharpness(0.0) * 1.05 else 0.0
 
 
-def _measure_ink(gray, line):
-    """Find the dark pixels of a line: exact left edge, glyph height, and word spaces."""
+def _measure_ink(gray, line, top=0, bottom=None):
+    """Find the dark pixels of a line: exact left edge, glyph height, and word spaces.
+
+    Only the part of its box between top and bottom is looked at.
+    """
     import numpy as np
     height, width = gray.shape
     x0, x1 = max(0, int(line.x0)), min(width, int(line.x1) + 1)
-    y0, y1 = max(0, int(line.y0)), min(height, int(line.y1) + 1)
+    y0 = max(0, int(line.y0), int(top))
+    y1 = min(height, int(line.y1) + 1, height if bottom is None else int(bottom))
     chars, line.chars = line.chars, []
     line.ink_left, line.ink_right, line.height = line.x0, line.x1, max(1.0, line.y1 - line.y0)
     if x1 - x0 < 2 or y1 - y0 < 2:
@@ -359,42 +369,63 @@ def _split_at(line, edge):
                  chars=line.chars[count:])]
 
 
-def _segments(binary, horizontal, scale):
+def _rules(binary, scale):
+    """Horizontal ruling lines as [left, right, y] pieces."""
     import cv2
-    size = (max(3, int(70 * scale)), 1) if horizontal else (1, max(3, int(40 * scale)))
-    opened = cv2.morphologyEx(binary, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, size))
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (max(3, int(70 * scale)), 1))
+    opened = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel)
     count, _, stats, _ = cv2.connectedComponentsWithStats(opened, connectivity=8)
-    found = []
-    for x, y, w, h, _area in stats[1:count]:
-        if horizontal and h <= 14 * scale:
-            found.append((float(x), float(x + w), y + h / 2))
-        elif not horizontal and h >= 30 * scale and w <= 14 * scale:
-            found.append((float(y), float(y + h), x + w / 2))
-    return found
+    return [(float(x), float(x + w), y + h / 2) for x, y, w, h, _area in stats[1:count] if h <= 14 * scale]
 
 
 def _merge(segments, tolerance, gap):
-    """Join pieces of the same ruling line that text or the watermark broke apart."""
-    merged = []
-    for start, end, position in sorted(segments, key=lambda item: (round(item[2] / tolerance), item[0])):
-        last = merged[-1] if merged else None
-        if last and abs(last[2] - position) <= tolerance and start - last[1] <= gap:
-            weight = last[1] - last[0]
-            last[2] = (last[2] * weight + position * (end - start)) / max(1.0, weight + end - start)
-            last[1] = max(last[1], end)
+    """Join pieces of the same ruling line that text or the watermark broke apart.
+
+    Pieces are first grouped by where the line runs, then joined end to end. Two
+    lines at the same position stay separate when the space between them is wider
+    than the gap.
+    """
+    groups = []
+    for piece in sorted(segments, key=lambda item: item[2]):
+        if groups and piece[2] - groups[-1][0][2] <= tolerance:
+            groups[-1].append(piece)
         else:
-            merged.append([start, end, position])
+            groups.append([piece])
+    merged = []
+    for group in groups:
+        current = None
+        for start, end, position in sorted(group, key=lambda item: item[0]):
+            if current is not None and start - current[1] <= gap:
+                weight, length = current[1] - current[0], end - start
+                current[2] = (current[2] * weight + position * length) / max(1.0, weight + length)
+                current[1] = max(current[1], end)
+            else:
+                current = [start, end, position]
+                merged.append(current)
     return merged
 
 
-def _layout(gray, lines):
+def _strokes(present, offset):
+    """(centre, width) of every unbroken run of marked positions."""
+    found, start = [], None
+    for index, marked in enumerate(list(present) + [False]):
+        if marked and start is None:
+            start = index
+        elif not marked and start is not None:
+            found.append((offset + (start + index - 1) / 2, index - start))
+            start = None
+    return found
+
+
+def _layout(bgr, gray, lines):
     """Split the page into table rows using its ruling lines, and file each text line."""
     import cv2
+    import numpy as np
     height, width = gray.shape
     scale = max(width, height) / 2340
     binary = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 25, 8)
     tolerance = 8 * scale
-    rules = [rule for rule in _merge(_segments(binary, True, scale), tolerance, 40 * scale)
+    rules = [rule for rule in _merge(_rules(binary, scale), tolerance, 40 * scale)
              if rule[1] - rule[0] >= 0.4 * width]
     rules.sort(key=lambda rule: rule[2])
     distinct = []
@@ -408,32 +439,125 @@ def _layout(gray, lines):
     if len(rules) < 2:
         return [], sorted(lines, key=lambda line: (line.cy, line.cx))
 
-    def touches_rule(x, y):
-        return any(abs(rule[2] - y) <= 12 * scale and rule[0] - tolerance <= x <= rule[1] + tolerance
-                   for rule in rules)
+    # Column lines are the vertical strokes taller than any letter. Small breaks left by
+    # the scanner are closed first, and each stroke is widened so that a line leaning a
+    # pixel across a tall row still counts as one.
+    closed = cv2.morphologyEx(binary, cv2.MORPH_CLOSE,
+                              cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(3, int(5 * scale)))))
+    upright = cv2.morphologyEx(closed, cv2.MORPH_OPEN,
+                               cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(3, int(30 * scale)))))
+    upright = cv2.dilate(upright, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 1))) > 0
+    colour = bgr.max(axis=2).astype(np.int16) - bgr.min(axis=2)
+    thin = 2 + 6 * scale   # a ruled line; the big grey letters of the watermark have thicker strokes
+    hairline = 2 + 4 * scale
 
-    # Watermark strokes also look like vertical lines; real column lines run rule to rule.
-    columns = [(top, bottom, x) for top, bottom, x in _merge(_segments(binary, False, scale), tolerance, 12 * scale)
-               if touches_rule(x, top) and touches_rule(x, bottom)]
+    def printed_in_colour(x, top, bottom):
+        """The emblem of the watermark is printed in colour; the form's own lines are grey."""
+        left, right = max(0, int(x) - 1), min(width, int(x) + 2)
+        ink = binary[top:bottom, left:right] > 0
+        return bool(ink.any()) and float(np.median(colour[top:bottom, left:right][ink])) > 10
+
+    def column_marks(top, bottom, left, right):
+        """Thin upright strokes crossing the whole height of a row, as (x, plain, depth).
+
+        A plain stroke is a hairline in black ink with nothing printed against it; depth is
+        how much darker it is than the paper on both sides. Anything else may still be a
+        column line, under the watermark, or a stroke of the watermark itself.
+        """
+        y0, y1 = int(round(top + 3 * scale)), int(round(bottom - 3 * scale))
+        x0, x1 = int(left + 15 * scale), int(right - 15 * scale)
+        if y1 - y0 < 4 or x1 <= x0:
+            return []
+        covered = upright[y0:y1, x0:x1].mean(axis=0) >= 0.85
+        found = []
+        for x, wide in _strokes(covered, x0):
+            if wide > thin:
+                continue
+            centre = int(round(x))
+            lo, hi = max(0, centre - 8), min(width, centre + 9)
+            across = (binary[y0:y1, lo:hi] > 0).sum(axis=1)
+            slender = float(np.mean((across >= 1) & (across <= hairline))) >= 0.8
+            profile = gray[y0:y1, lo:hi].mean(axis=0)
+            middle = profile[max(0, centre - 1 - lo):centre + 2 - lo].min()
+            depth = float(min(profile[:3].mean(), profile[-3:].mean()) - middle)
+            found.append((x, slender and not printed_in_colour(x, y0, y1), depth))
+        return found
+
+    def open_end(rule, limit):
+        """Where the table under a rule stops, when that is short of the next rule.
+
+        A table that continues on the next page has no closing line: its last row is cut
+        off by the barcode block printed at the foot of the page. Some bars of the barcode
+        carry on from the column lines, so the cut is found where the page turns from a
+        few column lines into many bars, or else where the column lines stop together.
+        """
+        y = int(round(rule[2] + 4 * scale))
+        limit = int(min(height, limit))
+        if limit - y < 18 * scale:
+            return None
+        x0, x1 = max(0, int(rule[0])), min(width, int(rule[1]) + 1)
+        ends = []
+        for x, wide in _strokes(upright[y, x0:x1], x0):
+            if wide > thin:
+                continue
+            below = upright[y:limit, int(round(x))]
+            end = y + (len(below) if below.all() else int(np.argmin(below)))
+            if not printed_in_colour(x, y, max(y + 1, end)):
+                ends.append(end)
+        if len(ends) < 2 or sum(1 for end in ends if end >= limit - tolerance) >= 2:
+            return None   # no table below the rule, or column lines that reach the next rule
+        crowded = np.flatnonzero(upright[y:limit, x0:x1].mean(axis=1) >= 0.15)
+        if len(crowded):
+            end = float(y + crowded[0])
+        else:
+            end = float(np.median(ends))
+            agree = sum(1 for value in ends if abs(value - end) <= tolerance)
+            if agree < 2 or agree * 2 <= len(ends):
+                return None
+        return end if end - rule[2] >= 18 * scale and end <= limit - 25 * scale else None
 
     table_left = min(rule[0] for rule in rules)
-    rows = []
+    cut_off = set()   # ids of the closing lines added for rows that run off the page
+    closing = []
+    for index, rule in enumerate(rules):
+        following = rules[index + 1][2] if index + 1 < len(rules) else height
+        end = open_end(rule, following)
+        if end is not None:
+            closing.append([table_left, rule[1], end])
+            cut_off.add(id(closing[-1]))
+    rules = sorted(rules + closing, key=lambda rule: rule[2])
+
+    rows, marks = [], []
     for upper, lower in zip(rules, rules[1:]):
+        if id(upper) in cut_off:
+            continue   # below a cut-off row there is the barcode, not a table row
         top, bottom = upper[2], lower[2]
-        left, right = max(upper[0], lower[0]), min(upper[1], lower[1])
+        # A row is as wide as the rule above it, less the label cell when the rule below
+        # starts further in. What closes the last row of a page may be shorter than the row.
+        left, right = max(upper[0], lower[0]), upper[1]
+        if id(lower) in cut_off:
+            left = upper[0]
         if bottom - top < 14 * scale or right - left < 0.3 * width:
             continue
-        middle = (top + bottom) / 2
-        xs = sorted(x for start, end, x in columns
-                    if start <= middle <= end and left + 15 * scale < x < right - 15 * scale)
-        bounds = [left]
-        for x in xs:
-            if x - bounds[-1] > tolerance:
-                bounds.append(x)
-        rows.append(Row(top=top, bottom=bottom, left=left, right=right, bounds=bounds + [right]))
+        rows.append(Row(top=top, bottom=bottom, left=left, right=right, bounds=[left, right]))
+        marks.append(column_marks(top, bottom, left, right))
+
+    # A stroke that is plainly a ruled line is a column edge. A doubtful one counts only
+    # where the same table has a plain line at that place in another row: the line runs on
+    # under the watermark, while a stroke of the watermark stands alone.
+    full = [rule for rule in rules if rule[0] <= table_left + 40 * scale]
+    depths = [depth for found in marks for _x, _plain, depth in found]
+    usual = float(np.median(depths)) if depths else 0.0
+    tables = [sum(1 for rule in full if rule[2] <= (row.top + row.bottom) / 2) for row in rows]
+    certain = {}
+    for table, found in zip(tables, marks):
+        certain.setdefault(table, []).extend(x for x, plain, depth in found if plain and depth >= 0.5 * usual)
+    for row, table, found in zip(rows, tables, marks):
+        for x, _plain, _depth in found:
+            if x - row.bounds[-2] > tolerance and any(abs(x - line) <= tolerance for line in certain[table]):
+                row.bounds.insert(-1, x)
 
     # A section label ("기술경력") sits in a tall cell left of several rows.
-    full = [rule for rule in rules if rule[0] <= table_left + 40 * scale]
     for upper, lower in zip(full, full[1:]):
         inner = [row for row in rows if upper[2] - 1 <= row.top and row.bottom <= lower[2] + 1
                  and row.left > table_left + 40 * scale]

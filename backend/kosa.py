@@ -28,6 +28,8 @@ LABELS = {'근무경력': 'work', '기술자격': 'licenses', '학력': 'educati
           '상훈': 'awards', '기술경력': 'tech'}
 PERSONAL = {'성명': 'name', '생년월일': 'birthDate', '회사명': 'company'}
 PERSONAL_KEYS = set(PERSONAL) | {'사업자등록번호', '전화번호', '업종', '소재지'}
+PRINTED_AFTER = {'성명': '생년월일', '회사명': '사업자등록번호'}   # the label that follows each value in its row
+NOT_A_VALUE = PERSONAL_KEYS | {header for headers in TABLES.values() for header in headers}
 SECTION_NAMES = {'work': '근무경력', 'tech': '기술경력', 'licenses': '기술자격',
                  'education': '학력', 'training': '교육', 'awards': '상훈'}
 
@@ -106,6 +108,41 @@ def find_dates(text):
     return found
 
 
+def _spaced(label):
+    return r'\s*'.join(re.escape(char) for char in label)
+
+
+def personal_details(cells):
+    """성명, 생년월일 and 회사명 printed in one row of the form, as {field: text}.
+
+    Each label and each value normally has a cell of its own. When the scan lost a
+    column line, a value comes joined to its label ("성명 홍길동") or to the label
+    after it ("홍길동생년월일"), so the row is read as running text between the
+    labels the form prints.
+    """
+    text = '\n'.join(cell.text for cell in cells)   # one line for each cell
+    found = {}
+    for label, after in PRINTED_AFTER.items():
+        mark = re.search(r'(?:^|\n)[ \t]*' + _spaced(label), text)
+        if not mark:
+            continue
+        rest = text[mark.end():]
+        stop = re.search(_spaced(after), rest)
+        if stop:
+            value = rest[:stop.start()]
+        else:   # the rest of the label's cell, or else the cell after it
+            rest = rest.lstrip(' \t:：')
+            value = (rest[1:] if rest.startswith('\n') else rest).split('\n', 1)[0]
+        value = ' '.join(value.split())
+        if value and squash(value) not in NOT_A_VALUE:
+            found[PERSONAL[label]] = value
+    mark = re.search(_spaced('생년월일'), text)
+    born = find_dates(text[mark.end():]) if mark else []
+    if born:
+        found['birthDate'] = born[0]
+    return found
+
+
 def clean_duty(text):
     return re.sub(r'\s*>\s*', ' > ', text or '').strip()
 
@@ -140,6 +177,7 @@ def parse_pages(pages):
     title_found = False
     headers_seen = set()
     current = None
+    known = {}   # the columns each table was last read with, for the pages it continues on
     for page in pages:
         counts = {}
         dates_used = 0
@@ -181,30 +219,29 @@ def parse_pages(pages):
                 current = header
                 headers_seen.add(header)
                 columns[header] = row.bounds
+                if len(row.bounds) - 1 == len(TABLES[header]):
+                    known[header] = row.bounds
                 continue
             middle = (row.top + row.bottom) / 2
             labelled = next((key for top, bottom, key in labels if top <= middle <= bottom), None)
             if labelled:
                 current = labelled
             if current is None:
-                for index, text in enumerate(texts[:-1]):
-                    field = PERSONAL.get(text)
-                    if field and not record[field] and texts[index + 1] not in PERSONAL_KEYS:
-                        record[field] = cells[index + 1].text
-                        dates_used += field == 'birthDate' and bool(find_dates(cells[index + 1].text))
+                for field, value in personal_details(cells).items():
+                    if not record[field]:
+                        record[field] = value
+                        dates_used += field == 'birthDate'
                 continue
             expected = len(TABLES[current])
-            if len(cells) != expected:
-                usual = next((bounds for bounds in (columns.get(current), _usual_bounds(data_rows, expected))
-                              if bounds and len(bounds) - 1 == expected), None)
-                if usual and abs(row.left - usual[0]) <= 25 and abs(row.right - usual[-1]) <= 25:
-                    cells = split_cells(row, usual)
-                elif len(cells) >= 3:
+            bounds = _columns_for(row, expected, _shared_bounds(data_rows, expected)
+                                  + [columns.get(current), known.get(current)])
+            if bounds is None:
+                if len(cells) >= 3:
                     warnings.append(f'{page.number}쪽 {SECTION_NAMES[current]} 표에서 열을 나누지 못한 행이 있습니다: '
                                     f'"{" ".join(cell.text for cell in cells if cell.text)[:40]}"')
-                    continue
-                else:
-                    continue   # text outside the tables, such as the closing statement
+                continue   # otherwise text outside the tables, such as the closing statement
+            cells = split_cells(row, bounds)
+            known[current] = bounds
             entry = _entry(current, cells, page.number)
             if entry:
                 record[current].append(entry)
@@ -246,14 +283,44 @@ def parse_pages(pages):
     return {'record': record, 'warnings': warnings, 'pages': page_notes}
 
 
-def _usual_bounds(rows, expected):
-    """Column edges shared by most rows of this width, for a row a stray line split wrongly."""
-    seen = {}
+def _shared_bounds(rows, expected):
+    """Column edges that two or more rows of this width agree on, the most common first."""
+    groups = []
     for row in rows:
-        if len(row.bounds) - 1 == expected:
-            key = tuple(round(edge / 10) for edge in row.bounds)
-            seen.setdefault(key, []).append(row.bounds)
-    return max(seen.values(), key=len)[0] if seen else None
+        if len(row.bounds) - 1 != expected:
+            continue
+        for group in groups:
+            if _same_columns(group[0], row.bounds):
+                group.append(row.bounds)
+                break
+        else:
+            groups.append([row.bounds])
+    return [group[0] for group in sorted(groups, key=len, reverse=True) if len(group) > 1]
+
+
+def _same_columns(first, second, slack=15):
+    return len(first) == len(second) and all(abs(a - b) <= slack for a, b in zip(first, second))
+
+
+def _columns_for(row, expected, patterns):
+    """The column edges to read a data row with, or None when its cells cannot be told apart.
+
+    The row's own column lines are used when they match the table. Under the watermark
+    a line can go unseen or a stroke be taken for one; the row is then read with the
+    columns of the table's other rows, provided it spans the same width. On a page where
+    the table continues with a single row, the row also takes in the empty cell that
+    holds the section label on the other pages.
+    """
+    without_label = row.bounds[1:]
+    label_is_empty = len(without_label) > 1 and all(line.cx >= without_label[0] for line in row.lines)
+    for bounds in (row.bounds, without_label) if label_is_empty else (row.bounds,):
+        fitting = [pattern for pattern in patterns if pattern and len(pattern) - 1 == expected
+                   and abs(pattern[0] - bounds[0]) <= 25 and abs(pattern[-1] - bounds[-1]) <= 25]
+        if len(bounds) - 1 == expected and (not fitting or any(_same_columns(bounds, pattern) for pattern in fitting)):
+            return bounds
+        if fitting:
+            return fitting[0]
+    return None
 
 
 def _period(cell, issues, label):
