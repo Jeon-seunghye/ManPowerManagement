@@ -73,8 +73,8 @@ class ASGIClient:
         content_type = dict(start['headers']).get(b'content-type', b'')
         body = json.loads(raw) if raw and b'application/json' in content_type else raw.decode('utf-8')
         return start['status'], body
-def assignment(agency, mm, *, project='테스트 과제', overrides=None):
-    return {'agency': agency, 'project': project, 'monthlyMM': mm,
+def assignment(agency, mm, *, category='SI', project='테스트 과제', overrides=None):
+    return {'category': category, 'agency': agency, 'project': project, 'monthlyMM': mm,
             'monthCount': 2, 'start': JAN + '-01', 'end': FEB + '-28',
             'overrides': overrides or {}}
 def profile(employee_id, department=OWN, assignments=()):
@@ -245,7 +245,7 @@ class TestWorkspaceAccess(IsolatedAsyncioTestCase):
         await self.start_workspace()
         admin = await self.admin()
         exact = profile('TEST-CROSS-TAB', OWN, [assignment('서울시', 0.7),
-                        assignment('연구과제', 0.4, overrides={JAN: 0.3, FEB: 0})])
+                        assignment('서울시', 0.4, category='연구과제', overrides={JAN: 0.3, FEB: 0})])
         created = await self.call(admin, 'POST', '/api/people', 201, exact)
         path = f"/api/people/{created['id']}"
         over = deepcopy(exact)
@@ -272,8 +272,54 @@ class TestWorkspaceAccess(IsolatedAsyncioTestCase):
         for number in (1, 2):
             await self.call(admin, 'POST', '/api/people', 201,
                             profile(f'TEST-AGG-{number}', OWN, [assignment('NIA', 0.75)]))
-        totals = await self.call(admin, 'GET', f'/api/statistics?month={JAN}&agency=NIA', 200)
-        self.assertEqual(totals, [{'month': JAN, 'agency': 'NIA', 'headcount': 2, 'monthlyMM': 1.5}])
+        totals = await self.call(admin, 'GET', f'/api/statistics?month={JAN}&category=SI&agency=NIA', 200)
+        self.assertEqual(totals, [{'month': JAN, 'category': 'SI', 'agency': 'NIA', 'headcount': 2, 'monthlyMM': 1.5}])
+
+    async def test_statistics_keep_the_two_fields_of_one_agency_apart(self):
+        await self.start_workspace()
+        admin = await self.admin()
+        await self.call(admin, 'POST', '/api/people', 201, profile('TEST-FIELD-1', OWN, [
+            assignment('NIA', 0.5), assignment('NIA', 0.25, category='연구과제', project='연구 과제')]))
+        await self.call(admin, 'POST', '/api/people', 201, profile('TEST-FIELD-2', OWN, [
+            assignment('기타', 0.4, category='연구과제', project='연구 과제')]))
+        month = await self.call(admin, 'GET', f'/api/statistics?month={JAN}', 200)
+        self.assertEqual([(row['category'], row['agency'], row['headcount'], row['monthlyMM']) for row in month], [
+            ('SI', '서울시', 0, 0), ('SI', 'NIA', 1, 0.5), ('SI', '기타', 0, 0),
+            ('연구과제', '서울시', 0, 0), ('연구과제', 'NIA', 1, 0.25), ('연구과제', '기타', 1, 0.4)])
+        from urllib.parse import urlencode
+        query = lambda **values: '/api/statistics?' + urlencode(values)   # the address must be ASCII
+        research = await self.call(admin, 'GET', query(month=JAN, category='연구과제', agency='기타'), 200)
+        self.assertEqual(research, [{'month': JAN, 'category': '연구과제', 'agency': '기타', 'headcount': 1, 'monthlyMM': 0.4}])
+        await self.call(admin, 'GET', query(category='없는 분야'), 422)
+        await self.call(admin, 'GET', query(agency='연구과제'), 422)   # no longer an agency
+
+    async def test_records_from_before_field_and_agency_were_split_are_converted(self):
+        from backend.storage import database, init_db, insert_person
+        # '연구과제' used to be one of the agencies, and nothing said which agency such a task was for.
+        init_db()
+        old = [{key: value for key, value in assignment(agency, mm, project=name).items() if key != 'category'}
+               for agency, mm, name in (('서울시', 0.5, '운영 사업'), ('연구과제', 0.3, '연구 과제'))]
+        with database(write=True) as db:
+            record_id = insert_person(db, profile('TEST-OLD-FORM', OWN, old))
+            db.execute('DROP TABLE monthly_statistics')
+            db.execute('CREATE TABLE monthly_statistics (month TEXT NOT NULL, agency TEXT NOT NULL, headcount INTEGER NOT NULL, '
+                       'monthly_mm REAL NOT NULL, PRIMARY KEY (month, agency))')
+        await self.start_workspace()
+        admin = await self.admin()
+        stored = (await self.get_profile(admin, record_id))['assignments']
+        self.assertEqual([(item['category'], item['agency'], item['project'], item['monthlyMM']) for item in stored],
+                         [('SI', '서울시', '운영 사업', 0.5), ('연구과제', '기타', '연구 과제', 0.3)])
+        totals = await self.call(admin, 'GET', f'/api/statistics?month={JAN}', 200)
+        self.assertEqual({(row['category'], row['agency']): row['monthlyMM'] for row in totals if row['headcount']},
+                         {('SI', '서울시'): 0.5, ('연구과제', '기타'): 0.3})
+        # A page left open from before the change still saves, by the same rule.
+        late = await self.call(admin, 'POST', '/api/people', 201, profile('TEST-OLD-PAGE', OWN, old[1:]))
+        self.assertEqual((late['assignments'][0]['category'], late['assignments'][0]['agency']), ('연구과제', '기타'))
+        with database() as db:
+            init_db_again = [row['profile'] for row in db.execute('SELECT profile FROM personnel ORDER BY id')]
+        init_db()   # nothing is left to convert
+        with database() as db:
+            self.assertEqual([row['profile'] for row in db.execute('SELECT profile FROM personnel ORDER BY id')], init_db_again)
     async def test_filters_are_isolated_even_for_accounts_in_same_department(self):
         await self.start_workspace()
         admin = await self.admin()
@@ -281,7 +327,7 @@ class TestWorkspaceAccess(IsolatedAsyncioTestCase):
         second, _ = await self.department(admin, 'dept-b')
         before = await self.call(second, 'GET', '/api/filters', 200)
         first_filters = {'search': '첫 계정', 'agency': 'NIA'}
-        second_filters = {'search': '다른 계정', 'agency': '연구과제'}
+        second_filters = {'search': '다른 계정', 'agency': '기타'}
         await self.call(first, 'PUT', '/api/filters', 200, first_filters)
         self.assertEqual(await self.call(second, 'GET', '/api/filters', 200), before)
         await self.call(second, 'PUT', '/api/filters', 200, second_filters)
@@ -292,7 +338,7 @@ class TestWorkspaceAccess(IsolatedAsyncioTestCase):
         from backend.storage import database, init_db, insert_person, read_person, rebuild_statistics
         # Seed the existing personnel format before the app lifespan; no auth-schema access.
         init_db()
-        legacy = profile('TEST-LEGACY', OWN, [assignment('서울시', 0.7), assignment('연구과제', 0.5)])
+        legacy = profile('TEST-LEGACY', OWN, [assignment('서울시', 0.7), assignment('기타', 0.5, category='연구과제')])
         with database(write=True) as db:
             record_id = insert_person(db, legacy)
             rebuild_statistics(db)

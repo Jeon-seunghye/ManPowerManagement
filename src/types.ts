@@ -1,5 +1,8 @@
-export type Agency = '서울시' | 'NIA' | '연구과제'
-export const agencies: Agency[] = ['서울시', 'NIA', '연구과제']
+/** 분야: the kind of work. 기관: who it is for. A 연구과제 can be for any agency, as an SI project can. */
+export type Category = 'SI' | '연구과제'
+export const categories: Category[] = ['SI', '연구과제']
+export type Agency = '서울시' | 'NIA' | '기타'
+export const agencies: Agency[] = ['서울시', 'NIA', '기타']
 export interface Career {
   workplace: string
   role: string
@@ -10,6 +13,7 @@ export interface Career {
   verified: boolean
 }
 export interface Assignment {
+  category: Category
   agency: Agency
   project: string
   start: string
@@ -76,4 +80,6 @@ export interface WorkspaceUser {
   active: boolean
 }
 export type ProjectTab = 'si' | 'research'
-export const tabAgencies: Record<ProjectTab, Agency[]> = {si:['서울시','NIA'],research:['연구과제']}
+/** The dashboard has one tab for each 분야. */
+export const tabCategory = (business: string): Category => business === 'research' ? '연구과제' : 'SI'
+export const categoryTab = (category: Category): ProjectTab => category === '연구과제' ? 'research' : 'si'

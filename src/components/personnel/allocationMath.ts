@@ -52,7 +52,7 @@ export function monthlyAllocations(rows: Assignment[]): MonthlyAllocation[] {
     for (const month of allocationMonths(a)) {
       let entry = months.get(month)
       if (!entry) {
-        entry = {values: {'서울시': zero, NIA: zero, '연구과제': zero}, complete: true}
+        entry = {values: {'서울시': zero, NIA: zero, '기타': zero}, complete: true}
         months.set(month, entry)
       }
       const mm = a.overrides?.[month] ?? a.monthlyMM

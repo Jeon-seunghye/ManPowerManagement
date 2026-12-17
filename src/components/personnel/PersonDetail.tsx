@@ -171,9 +171,9 @@ export default function PersonDetail({ person, onClose, onEdit, onKosa }: Props)
             : (
               <ul className="pd-assign">
                 {assignments.map((a, i) => (
-                  <li className="pd-assign-item" key={`${a.agency}-${a.project}-${i}`}>
+                  <li className="pd-assign-item" key={`${a.category}-${a.agency}-${a.project}-${i}`}>
                     <div className="pd-assign-head">
-                      <span className="pd-badge pd-badge-agency">{a.agency}</span>
+                      <span className="pd-badge pd-badge-agency">{a.category} · {a.agency}</span>
                       <span className="pd-assign-project">{a.project}</span>
                     </div>
                     <dl className="pd-assign-facts">

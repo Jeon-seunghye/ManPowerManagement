@@ -6,8 +6,10 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, StrictBool, StrictStr, root_validator, validator
 
-Agency = Literal['서울시', 'NIA', '연구과제']
-AGENCIES = ('서울시', 'NIA', '연구과제')
+Category = Literal['SI', '연구과제']         # 분야
+CATEGORIES = ('SI', '연구과제')
+Agency = Literal['서울시', 'NIA', '기타']     # 기관
+AGENCIES = ('서울시', 'NIA', '기타')
 DATE_PATTERN = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 MONTH_PATTERN = re.compile(r'[0-9]{4}-[0-9]{2}')
 
@@ -45,6 +47,18 @@ def checked_mm(value):
             or not math.isfinite(value)):
         raise ValueError('월별 M/M은 0 이상 1 이하의 숫자여야 합니다.')
     return value
+
+
+def split_category(assignment):
+    """An assignment in the form used before 분야 and 기관 became two values.
+
+    '연구과제' used to be one of the agencies. Such a record becomes a 연구과제 of the agency
+    '기타', because it never said which agency it was for; every other one was an SI project.
+    """
+    if not isinstance(assignment, dict) or 'category' in assignment:
+        return assignment
+    research = assignment.get('agency') == '연구과제'
+    return {'category': '연구과제' if research else 'SI', **assignment, **({'agency': '기타'} if research else {})}
 
 
 def month_index(iso_date):
@@ -85,6 +99,7 @@ class Career(BaseModel):
 
 
 class Assignment(BaseModel):
+    category: Category
     agency: Agency
     project: StrictStr
     start: StrictStr
@@ -92,6 +107,10 @@ class Assignment(BaseModel):
     monthlyMM: float
     monthCount: int
     overrides: Dict[str, float] = Field(default_factory=dict)
+
+    @root_validator(pre=True)
+    def accept_old_form(cls, values):
+        return split_category(values)
 
     _project = validator('project', allow_reuse=True)(clean_text)
     _dates = validator('start', 'end', allow_reuse=True)(check_date)
@@ -168,11 +187,16 @@ class ProjectMember(BaseModel):
 
 class ProjectInput(BaseModel):
     """A project and the people put on it; saved as one assignment per person."""
+    category: Category
     agency: Agency
     project: StrictStr
     start: StrictStr
     end: StrictStr
     members: List[ProjectMember]
+
+    @root_validator(pre=True)
+    def accept_old_form(cls, values):
+        return split_category(values)
 
     _project = validator('project', allow_reuse=True)(clean_text)
     _dates = validator('start', 'end', allow_reuse=True)(check_date)
@@ -197,6 +221,7 @@ class ProjectInput(BaseModel):
 
 class MonthlyStatistic(BaseModel):
     month: str
+    category: Category
     agency: Agency
     headcount: int
     monthlyMM: float

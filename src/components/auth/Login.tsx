@@ -50,7 +50,7 @@ export default function Login({onLogin,notice}:{onLogin:(u:WorkspaceUser)=>void;
     {(help==='account'?[
       ['key','계정 발급','소속 부서명과 사용할 아이디를 시스템 관리자에게 알려 주세요. 관리자가 계정 관리에서 부서 계정을 발급합니다.'],
       ['lock','비밀번호를 잊으셨나요?','시스템 관리자에게 새 비밀번호 설정을 요청하세요. 기존 비밀번호를 조회하거나 복구하는 기능은 제공하지 않습니다.']
-    ]:[['layers','사업별 조회','SI 사업 탭에서 서울시·NIA 투입을, 연구과제 탭에서 연구 인력의 배정을 확인합니다.'],
+    ]:[['layers','사업별 조회','SI 사업과 연구과제 탭에서 기관(서울시·NIA·기타)별 투입을 확인합니다.'],
       ['users','부서별 권한','소속 부서의 인력을 등록·수정할 수 있습니다. 다른 부서의 투입 현황은 읽기 전용으로 제공됩니다.'],
       ['chart','월별 투입률','1 M/M은 한 달 100% 투입입니다. 한 사람의 모든 사업을 합한 월별 투입률은 100% 이내여야 합니다.']])
       .map(([icon,title,text])=><div key={title}><span><Icon name={icon}/></span><section><h3>{title}</h3><p>{text}</p></section></div>)}</div>

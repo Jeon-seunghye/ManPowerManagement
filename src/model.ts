@@ -61,4 +61,4 @@ export function monthStats(people: Person[], m: string, mode: 'mm' | 'count') {
     return [agency, Number(value.toFixed(2))]
   }))
 }
-export const agencyClass = (s: string) => s === '서울시' ? 'seoul' : s === 'NIA' ? 'nia' : 'research'
+export const agencyClass = (s: string) => s === '서울시' ? 'seoul' : s === 'NIA' ? 'nia' : 'other'

@@ -1,4 +1,4 @@
-import { agencies, Agency, Assignment } from '../../types'
+import { agencies, Agency, Assignment, categories, Category } from '../../types'
 import { Icon } from '../Icon'
 import Field from './Field'
 import { Errors, newAssignment } from './formModel'
@@ -23,8 +23,8 @@ function AmountFields({prefix, value, fallback, onChange, error}: {
   </div>
 }
 
-export default function AssignmentFields({rows,onChange,errors,monthly,initialAgency}:{
-  rows:Assignment[];onChange:(v:Assignment[])=>void;errors:Errors;monthly:MonthlyAllocation[];initialAgency?:Agency
+export default function AssignmentFields({rows,onChange,errors,monthly,initialCategory}:{
+  rows:Assignment[];onChange:(v:Assignment[])=>void;errors:Errors;monthly:MonthlyAllocation[];initialCategory?:Category
 }) {
   const edit = (i:number,patch:Partial<Assignment>) => {
     const a = {...rows[i],...patch}
@@ -40,29 +40,32 @@ export default function AssignmentFields({rows,onChange,errors,monthly,initialAg
   }
   return <div className="pf-panel"><div className="pf-section-heading"><div><h3>기관별 투입</h3>
     <p>투입률과 M/M 중 하나를 입력하면 나머지가 자동으로 계산됩니다. 100%는 1 M/M입니다.</p></div>
-    <button type="button" className="outline-btn" onClick={()=>onChange([...rows,newAssignment(initialAgency)])}>
+    <button type="button" className="outline-btn" onClick={()=>onChange([...rows,newAssignment(initialCategory)])}>
       <Icon name="plus" size={14}/>투입 추가</button></div>
     <AllocationSummary months={monthly}/>
     {!rows.length&&<div className="pf-empty"><Icon name="layers" size={26}/><b>등록된 투입 정보가 없습니다.</b>
-      <span>‘투입 추가’에서 기관별 투입 기간과 M/M을 입력하세요.</span></div>}
+      <span>‘투입 추가’에서 분야·기관별 투입 기간과 M/M을 입력하세요.</span></div>}
     {rows.map((a,i)=>{
       const err=(k:string)=>errors[`assignments.${i}.${k}`]
       const months=allocationMonths(a)
       return <section className="pf-card" key={i} aria-label={`투입 ${i+1}`}>
-        <div className="pf-card-head"><b>투입 {String(i+1).padStart(2,'0')}</b><span className="pf-badge">{a.agency}</span>
+        <div className="pf-card-head"><b>투입 {String(i+1).padStart(2,'0')}</b><span className="pf-badge">{a.category} · {a.agency}</span>
           <button type="button" className="pf-icon-btn" aria-label={`${i+1}번째 투입 제외`}
             onClick={()=>onChange(rows.filter((_,j)=>i!==j))}><Icon name="trash" size={14}/></button></div>
-        <div className="pf-grid"><label className="pf-field"><span className="pf-label">기관 <em>*</em></span>
-          <select className="pf-input" value={a.agency} onChange={e=>edit(i,{agency:e.target.value as Agency})}>
-            {agencies.map(v=><option key={v}>{v}</option>)}</select></label>
-          <Field label="과제명" value={a.project} required hint="투입 과제명" error={err('project')}
-            onChange={project=>edit(i,{project})}/></div>
+        <div className="pf-grid"><label className="pf-field"><span className="pf-label">분야 <em>*</em></span>
+          <select className="pf-input" value={a.category} onChange={e=>edit(i,{category:e.target.value as Category})}>
+            {categories.map(v=><option key={v}>{v}</option>)}</select></label>
+          <label className="pf-field"><span className="pf-label">기관 <em>*</em></span>
+            <select className="pf-input" value={a.agency} onChange={e=>edit(i,{agency:e.target.value as Agency})}>
+              {agencies.map(v=><option key={v}>{v}</option>)}</select></label></div>
+        <div className="pf-grid"><Field label="과제명" value={a.project} required hint="투입 과제명" error={err('project')}
+          onChange={project=>edit(i,{project})}/>
+          <Field label="계약 월수" type="number" min={1} max={1200} step={1}
+            value={a.monthCount} required error={err('monthCount')} onChange={s=>edit(i,{monthCount:number(s)})}/></div>
         <div className="pf-grid"><Field label="투입 시작일" type="date" value={a.start} required error={err('start')}
           onChange={start=>edit(i,{start})}/>
           <Field label="투입 종료일" type="date" value={a.end} required min={a.start} error={err('end')}
             onChange={end=>edit(i,{end})}/></div>
-        <div className="pf-grid"><Field label="계약 월수" type="number" min={1} max={1200} step={1}
-          value={a.monthCount} required error={err('monthCount')} onChange={s=>edit(i,{monthCount:number(s)})}/></div>
         <AmountFields prefix="기본 월" value={a.monthlyMM} error={err('monthlyMM') ?? (!validMM(a.monthlyMM) && Number.isFinite(a.monthlyMM) ? '0~100% 또는 0~1 M/M을 입력해 주세요.' : undefined)}
           onChange={monthlyMM=>edit(i,{monthlyMM:monthlyMM??NaN})}/>
         <p className="pf-hint">계약 월수와 별도로, 시작월부터 종료월까지 각 월에 투입량이 반영됩니다.</p>

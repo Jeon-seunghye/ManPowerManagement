@@ -388,7 +388,7 @@ class CertificateSaving(Workspace):
 
 class ProjectRegistration(Workspace):
     def project(self, members, **changes):
-        return {'agency': 'NIA', 'project': '테스트 신규 사업', 'start': '2199-03-01', 'end': '2199-08-31',
+        return {'category': 'SI', 'agency': 'NIA', 'project': '테스트 신규 사업', 'start': '2199-03-01', 'end': '2199-08-31',
                 'members': members, **changes}
 
     async def test_members_get_the_project_with_their_own_mm(self):
@@ -400,22 +400,29 @@ class ProjectRegistration(Workspace):
             [{'personId': first['id'], 'monthlyMM': 0.5}, {'personId': second['id'], 'monthlyMM': 1}]))
         self.assertEqual([person['id'] for person in saved], [first['id'], second['id']])
         self.assertEqual(saved[0]['assignments'], [{
-            'agency': 'NIA', 'project': '테스트 신규 사업', 'start': '2199-03-01', 'end': '2199-08-31',
+            'category': 'SI', 'agency': 'NIA', 'project': '테스트 신규 사업', 'start': '2199-03-01', 'end': '2199-08-31',
             'monthlyMM': 0.5, 'monthCount': 6, 'overrides': {}}])
         self.assertEqual((await self.get_profile(admin, second['id']))['assignments'][0]['monthlyMM'], 1)
-        totals = await self.call(admin, 'GET', '/api/statistics?month=2199-03&agency=NIA', 200)
-        self.assertEqual(totals, [{'month': '2199-03', 'agency': 'NIA', 'headcount': 2, 'monthlyMM': 1.5}])
+        totals = await self.call(admin, 'GET', '/api/statistics?month=2199-03&category=SI&agency=NIA', 200)
+        self.assertEqual(totals, [{'month': '2199-03', 'category': 'SI', 'agency': 'NIA', 'headcount': 2, 'monthlyMM': 1.5}])
         # The same person cannot be put on the same project twice for an overlapping period.
         again = await self.call(admin, 'POST', '/api/projects', 409, self.project(
             [{'personId': first['id'], 'monthlyMM': 0.1}], start='2199-08-01', end='2199-12-31'))
         self.assertIn(first['name'], again['detail'])
+        # A 연구과제 of the same agency and name is another project.
+        research = await self.call(admin, 'POST', '/api/projects', 201, self.project(
+            [{'personId': first['id'], 'monthlyMM': 0.1}], category='연구과제', agency='기타'))
+        self.assertEqual([(item['category'], item['agency']) for item in research[0]['assignments']],
+                         [('SI', 'NIA'), ('연구과제', '기타')])
+        await self.call(admin, 'POST', '/api/projects', 201, self.project(
+            [{'personId': first['id'], 'monthlyMM': 0.1}], category='연구과제'))
 
     async def test_over_capacity_saves_nobody(self):
         await self.start_workspace()
         admin = await self.admin()
         free = await self.call(admin, 'POST', '/api/people', 201, profile('PRJ-FREE'))
         busy = await self.call(admin, 'POST', '/api/people', 201, profile('PRJ-BUSY', OWN, [
-            {'agency': '서울시', 'project': '기존 과제', 'start': '2199-01-01', 'end': '2199-12-31',
+            {'category': 'SI', 'agency': '서울시', 'project': '기존 과제', 'start': '2199-01-01', 'end': '2199-12-31',
              'monthlyMM': 0.8, 'monthCount': 12, 'overrides': {}}]))
         problem = await self.call(admin, 'POST', '/api/projects', 422, self.project(
             [{'personId': free['id'], 'monthlyMM': 0.5}, {'personId': busy['id'], 'monthlyMM': 0.3}]))
@@ -446,7 +453,8 @@ class ProjectRegistration(Workspace):
         member = {'personId': person['id'], 'monthlyMM': 0.5}
         for broken in (self.project([]), self.project([member, member]), self.project([{**member, 'monthlyMM': 0}]),
                        self.project([{**member, 'monthlyMM': 1.2}]), self.project([member], project='  '),
-                       self.project([member], agency='기타'), self.project([member], start='2199-09-01'),
+                       self.project([member], agency='없는 기관'), self.project([member], category='기타'),
+                       self.project([member], category='SI', agency='연구과제'), self.project([member], start='2199-09-01'),
                        self.project([{**member, 'personId': '1'}])):
             await self.call(admin, 'POST', '/api/projects', 422, broken)
         await self.call(admin, 'POST', '/api/projects', 404, self.project([{'personId': 987654, 'monthlyMM': 0.5}]))

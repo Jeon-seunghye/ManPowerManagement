@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api'
-import { Filters, Person, WorkspaceUser, tabAgencies } from '../types'
+import { Filters, Person, WorkspaceUser, agencies } from '../types'
 import { initialFilters } from '../model'
 export function useWorkspace(user:WorkspaceUser) {
   const [people,setPeople] = useState<Person[]>([])
@@ -37,9 +37,8 @@ export function useWorkspace(user:WorkspaceUser) {
       if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(saved.month))saved.month=initialFilters.month
       if(user.role==='department')saved.department=user.department
       saved.business=saved.business==='research'?'research':'si'
-      const allowed=tabAgencies[saved.business==='research'?'research':'si']
-      if(!allowed.some(a=>a===saved.agency))saved.agency=''
-      if(!allowed.some(a=>a===saved.chartAgency)){saved.chartMonth='';saved.chartAgency=''}
+      if(!agencies.some(a=>a===saved.agency))saved.agency=''   // also drops a value saved before 분야 and 기관 were split
+      if(!agencies.some(a=>a===saved.chartAgency)){saved.chartMonth='';saved.chartAgency=''}
       if(user.role==='department' && stored.department!==user.department){
         saved.company='';saved.search='';saved.agency='';saved.from='';saved.to='';saved.chartMonth='';saved.chartAgency=''
       }

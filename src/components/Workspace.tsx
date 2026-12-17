@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Person, tabAgencies, WorkspaceUser } from '../types'
+import { Person, categoryTab, tabCategory, WorkspaceUser } from '../types'
 import { basePeople, initialFilters, visiblePeople, monthMatch } from '../model'
 import { useWorkspace } from '../lib/useWorkspace'
 import Header from './Header'
@@ -28,14 +28,14 @@ export default function Workspace({user,onLogout}:{user:WorkspaceUser;onLogout:(
   const [selected,setSelected]=useState<number|null>(null)
   const [dialog,setDialog]=useState<''|'filter'|'help'|'accounts'|'user'>('')
   const [mobile,setMobile]=useState(false)
-  const scoped=tabAgencies[filters.business==='research'?'research':'si']
+  const category=tabCategory(filters.business)   // the 분야 of the open tab
   const canEdit=user.role==='admin' || filters.department===user.department
   const detail=store.people.find(p=>p.id===selected)
   const base=useMemo(()=>{
-    const byTab=store.people.filter(p=>!p.assignments.length||p.assignments.some(a=>scoped.includes(a.agency)))
-      .map(p=>({...p,assignments:p.assignments.filter(a=>scoped.includes(a.agency))}))
+    const byTab=store.people.filter(p=>!p.assignments.length||p.assignments.some(a=>a.category===category))
+      .map(p=>({...p,assignments:p.assignments.filter(a=>a.category===category)}))
     return basePeople(byTab,filters)
-  },[store.people,filters,scoped])
+  },[store.people,filters,category])
   const visible=useMemo(()=>visiblePeople(base,filters),[base,filters])
   const departments=[...new Set([...store.departments,...store.people.map(p=>p.department)])].filter(Boolean)
   useEffect(()=>{document.title=`${screen==='form'&&editing?'인력 수정':titles[screen]} | WorkBase`},[screen,editing])
@@ -54,7 +54,7 @@ export default function Workspace({user,onLogout}:{user:WorkspaceUser;onLogout:(
     store.absorb(saved,`‘${info.project}’ 사업에 ${saved.length}명의 투입이 등록되었습니다.`)
     const inside=info.start.slice(0,7)<=filters.month && info.end.slice(0,7)>=filters.month
     store.change({...initialFilters,month:inside?filters.month:info.start.slice(0,7),
-      business:info.agency==='연구과제'?'research':'si',
+      business:categoryTab(info.category),
       department:saved.every(p=>p.department===filters.department)?filters.department:''})
     dashboard();window.scrollTo({top:0})
   }
@@ -65,10 +65,10 @@ export default function Workspace({user,onLogout}:{user:WorkspaceUser;onLogout:(
   }
   const save=async(p:Person)=>{
     const saved=await store.save(p)
-    const matches=saved.assignments.filter(a=>scoped.includes(a.agency))
+    const matches=saved.assignments.filter(a=>a.category===category)
     const a=matches.find(a=>monthMatch(a,filters.month))||matches[0]||saved.assignments[0]
     const month=!a||monthMatch(a,filters.month)?filters.month:a.start.slice(0,7)
-    const business=a?(a.agency==='연구과제'?'research':'si'):filters.business
+    const business=a?categoryTab(a.category):filters.business
     store.change({...initialFilters,month,business,department:filters.department?saved.department:''})
     dashboard();window.scrollTo({top:0})
   }
@@ -85,15 +85,15 @@ export default function Workspace({user,onLogout}:{user:WorkspaceUser;onLogout:(
         <button className="outline-btn" onClick={store.reload}>다시 불러오기</button></div>:screen==='form'&&canEdit?
         <PersonForm key={editing?.id||'new'} person={editing} onSave={save} onCancel={dashboard}
           lockedDepartment={user.role==='department'?user.department:undefined} onKosa={()=>kosa(editing)}
-          initialAgency={scoped[0]} defaultDepartment={filters.department}/>:screen==='project'&&canEdit?
-        <ProjectForm people={store.people} initialAgency={scoped[0]} onSaved={projectSaved} onCancel={dashboard}/>:
+          initialCategory={category} defaultDepartment={filters.department}/>:screen==='project'&&canEdit?
+        <ProjectForm people={store.people} initialCategory={category} onSaved={projectSaved} onCancel={dashboard}/>:
         screen==='kosa'&&canEdit?<KosaImport key={kosaTarget?.id??'any'} people={store.people} user={user}
           departments={departments} target={kosaTarget} onApplied={kosaApplied} onCancel={dashboard}/>:<Dashboard people={visible} base={base}
           filters={filters} onChange={store.change} onSelect={select} onForm={()=>form()} user={user} departments={departments}
           canEdit={canEdit} hasSample={store.people.some(p=>p.isSample)}/>}</main></div>
     {dialog==='filter'&&<FilterModal people={store.people.filter(p=>!filters.department||p.department===filters.department)}
       filters={filters} onChange={store.change} onClose={()=>setDialog('')}/>}
-    {detail&&(detail.restricted?<SharedAssignments person={{...detail,assignments:detail.assignments.filter(a=>scoped.includes(a.agency))}}
+    {detail&&(detail.restricted?<SharedAssignments person={{...detail,assignments:detail.assignments.filter(a=>a.category===category)}}
       month={filters.chartMonth||filters.month} onClose={()=>setSelected(null)}/>:
       <PersonDetail person={detail} onClose={()=>setSelected(null)} onEdit={()=>form(detail)}
         onKosa={canEdit?()=>kosa(detail):undefined}/>)}
@@ -102,9 +102,9 @@ export default function Workspace({user,onLogout}:{user:WorkspaceUser;onLogout:(
     {dialog==='help'&&<Modal title="워크스페이스 가이드" description="인력 정보와 월별 투입량을 한곳에서 관리하세요."
       onClose={()=>setDialog('')}><div className="guide-list">{[
         ['users','인력 조회','이름 또는 사번으로 검색하세요. 내 부서의 인력을 선택하면 직책·사번·전체 경력 이력을 확인할 수 있습니다.'],
-        ['chart','월별 투입 현황','SI 사업과 연구과제 탭으로 구분해 조회합니다. 차트 막대를 선택하면 해당 월과 기관으로 목록과 표가 좁혀집니다.'],
-        ['layers','투입률 관리','인력 한 명의 월간 합계는 모든 기관과 과제를 합해 최대 100%입니다. 월별 조정값은 기본 M/M보다 우선합니다.'],
-        ['briefcase','사업 등록','사업 기간과 투입 인력을 한 번에 등록합니다. 이름을 입력하면 등록된 인력을 추천하고, 선택하면 M/M을 제외한 인력 정보가 자동으로 채워집니다.'],
+        ['chart','월별 투입 현황','분야(SI 사업·연구과제) 탭으로 구분해 기관(서울시·NIA·기타)별로 조회합니다. 차트 막대를 선택하면 해당 월과 기관으로 목록과 표가 좁혀집니다.'],
+        ['layers','투입률 관리','인력 한 명의 월간 합계는 모든 분야·기관의 과제를 합해 최대 100%입니다. 월별 조정값은 기본 M/M보다 우선합니다.'],
+        ['briefcase','사업 등록','분야와 기관, 사업 기간과 투입 인력을 한 번에 등록합니다. 이름을 입력하면 등록된 인력을 추천하고, 선택하면 M/M을 제외한 인력 정보가 자동으로 채워집니다.'],
         ['file','KOSA 경력증명서','스캔한 경력증명서 PDF를 인식해 경력과 기술등급(초급·중급·고급·특급)을 반영합니다. 인식 결과는 원본과 대조한 뒤 반영되며 원본 PDF는 저장하지 않습니다.'],
       ].map(([icon,title,text])=><div key={title}><span><Icon name={icon}/></span><section><h3>{title}</h3><p>{text}</p></section></div>)}</div>
       <button className="primary-btn guide-done" onClick={()=>setDialog('')}>확인</button></Modal>}

@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts'
-import { Agency, agencies, Filters, Person, ChangeFilter, tabAgencies } from '../types'
+import { Agency, agencies, Filters, Person, ChangeFilter } from '../types'
 import { monthStats, monthsBefore, monthLabel } from '../model'
 import { Icon } from './Icon'
 const css = (v:string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim()
 export default function AllocationChart({people,filters,onChange}:{people:Person[];filters:Filters;onChange:ChangeFilter}) {
   const [mode,setMode] = useState<'mm'|'count'>('count')
-  const shown=tabAgencies[filters.business==='research'?'research':'si']
+  const shown=agencies
   const data = Array.from({length:6},(_,i)=>{
     const month = monthsBefore(filters.month,5-i)
     return { month, label:`${+month.slice(5)}월`,...monthStats(people,month,mode) }

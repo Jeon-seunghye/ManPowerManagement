@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { tabAgencies, AssignmentRow, ChangeFilter, Filters } from '../types'
+import { agencies, AssignmentRow, ChangeFilter, Filters } from '../types'
 import { displayDate, daysLeft, mmAt, today } from '../model'
 import { Icon } from './Icon'
 import { AgencyBadge } from './Sidebar'
@@ -23,8 +23,8 @@ export default function DetailTable({rows,month,filters,onChange,onSelect}:{rows
   const pageNums = Array.from({length:Math.min(pages,5)},(_,i)=>Math.min(Math.max(1,current-2),Math.max(1,pages-4))+i)
   const exportCSV = () => {
     const cell = (v:string|number) => `"${String(v).replace(/^[=+@-]/,"'$&").replace(/"/g,'""')}"`
-    const csv = [['이름','사번','소속','부서','직책','KOSA 등급','기관','과제명','시작일','종료일','기준월','M/M','투입률(%)'],
-      ...sorted.map(({p,a})=>[p.name,p.employeeId,p.company,p.department,p.position,p.kosa?.grade??'',a.agency,a.project,a.start,a.end,month,mmAt(a,month),+(mmAt(a,month)*100).toFixed(4)])]
+    const csv = [['이름','사번','소속','부서','직책','KOSA 등급','분야','기관','과제명','시작일','종료일','기준월','M/M','투입률(%)'],
+      ...sorted.map(({p,a})=>[p.name,p.employeeId,p.company,p.department,p.position,p.kosa?.grade??'',a.category,a.agency,a.project,a.start,a.end,month,mmAt(a,month),+(mmAt(a,month)*100).toFixed(4)])]
     const url = URL.createObjectURL(new Blob(['\ufeff'+csv.map(r=>r.map(cell).join(',')).join('\r\n')],
       {type:'text/csv;charset=utf-8;'}))
     const link = document.createElement('a');link.href=url;link.download=`인력투입현황_${month}.csv`;link.click()
@@ -34,7 +34,7 @@ export default function DetailTable({rows,month,filters,onChange,onSelect}:{rows
     <Icon name="table" size={18}/><h2>인력 투입 상세</h2><span className="counter">{rows.length}건</span></div>
     <div className="table-tools"><div className="select-wrap"><select aria-label="상세 표 기관 필터" value={filters.agency}
       onChange={e=>{onChange({agency:e.target.value,chartMonth:'',chartAgency:''});setPage(1)}}>
-      <option value="">전체 기관</option>{tabAgencies[filters.business==='research'?'research':'si'].map(a=><option key={a}>{a}</option>)}</select><Icon name="down" size={12}/></div>
+      <option value="">전체 기관</option>{agencies.map(a=><option key={a}>{a}</option>)}</select><Icon name="down" size={12}/></div>
       <button className="outline-btn export-btn" onClick={exportCSV} disabled={!rows.length}><Icon name="download" size={14}/><span>내보내기</span></button></div></div>
     <div className="table-scroll"><table><thead><tr><th>{sortBtn('name','인력 정보')}</th><th>부서 / 직책</th>
       <th>{sortBtn('agency','투입 기관')}</th><th>{sortBtn('start','투입 기간')}</th><th>월 M/M</th><th>{sortBtn('end','상태')}</th><th/></tr></thead>

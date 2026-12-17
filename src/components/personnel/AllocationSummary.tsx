@@ -9,7 +9,7 @@ export default function AllocationSummary({months}: {months: MonthlyAllocation[]
   const over = months.filter(m => m.excessRate !== '0')
   return <section className="pf-allocation-summary" aria-labelledby={title}>
     <div className="pf-allocation-heading"><span className="pf-allocation-icon"><Icon name="chart" size={17}/></span>
-      <div><h4 id={title}>월별 투입률 합계</h4><p>SI 사업과 연구과제를 모두 합산합니다. 월 100%까지 저장할 수 있습니다.</p></div>
+      <div><h4 id={title}>월별 투입률 합계</h4><p>SI와 연구과제를 모두 합산해 기관별로 보여 줍니다. 월 100%까지 저장할 수 있습니다.</p></div>
     </div>
     <div aria-live="polite">
       {over.length > 0 && <div className="pf-cap-warning" data-allocation-error tabIndex={-1}>

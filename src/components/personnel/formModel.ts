@@ -1,4 +1,4 @@
-import type { Agency, Assignment, Career, Person } from '../../types'
+import type { Assignment, Career, Category, Person } from '../../types'
 import { today } from '../../model'
 import { monthlyAllocations, span, validMM } from './allocationMath'
 import { isValidDate } from './months'
@@ -18,7 +18,7 @@ export const blank: Person = {
 }
 export const newCareer = (): Career => ({workplace:'',role:'',start:'',end:'',ongoing:false,
   source:'직접 입력',verified:false})
-export const newAssignment = (agency: Agency = '서울시'): Assignment => ({agency,project:'',start:'',end:'',
+export const newAssignment = (category: Category = 'SI'): Assignment => ({category,agency:'서울시',project:'',start:'',end:'',
   monthlyMM:1,monthCount:1,overrides:{}})
 export function validate(p: Person, monthly = monthlyAllocations(p.assignments)): Errors {
   const issues: Errors = {}

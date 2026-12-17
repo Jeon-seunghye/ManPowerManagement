@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { tabAgencies, Filters, Person, ChangeFilter } from '../types'
+import { agencies, Filters, Person, ChangeFilter } from '../types'
 import { currentMonth, monthLabel } from '../model'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
@@ -16,7 +16,7 @@ export function FilterModal({people,filters,onChange,onClose}:{people:Person[];f
   return <Modal title="인력 필터" description="선택한 조건을 인력 목록, 차트, 상세 표에 함께 적용합니다." onClose={onClose}>
     <form onSubmit={apply} className="filter-form">
       <fieldset><legend>투입 기관</legend><div className="filter-chips">
-        {['',...tabAgencies[f.business==='research'?'research':'si']].map(a => <button key={a} type="button" className={f.agency === a ? 'selected' : ''}
+        {['',...agencies].map(a => <button key={a} type="button" className={f.agency === a ? 'selected' : ''}
           aria-pressed={f.agency === a} onClick={()=>setF({...f,agency:a})}>{a || '전체 기관'}</button>)}
       </div></fieldset>
       <label>소속<select value={f.company} onChange={e=>setF({...f,company:e.target.value})}>

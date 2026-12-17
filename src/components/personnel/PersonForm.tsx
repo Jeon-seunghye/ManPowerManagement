@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { Agency, Person } from '../../types'
+import type { Category, Person } from '../../types'
 import { totalExperience } from '../../model'
 import { Icon } from '../Icon'
 import CareerFields from './CareerFields'
@@ -16,9 +16,9 @@ const tabs: {key:Tab;title:string;icon:string}[] = [
   {key:'assignments',title:'기관별 투입',icon:'layers'},
   {key:'certificate',title:'경력증명서',icon:'file'},
 ]
-export default function PersonForm({person,onSave,onCancel,onKosa,lockedDepartment,initialAgency,defaultDepartment}:{
+export default function PersonForm({person,onSave,onCancel,onKosa,lockedDepartment,initialCategory,defaultDepartment}:{
   person:Person|null;onSave:(p:Person)=>Promise<void>;onCancel:()=>void;onKosa?:()=>void;
-  lockedDepartment?:string;initialAgency?:Agency;defaultDepartment?:string
+  lockedDepartment?:string;initialCategory?:Category;defaultDepartment?:string
 }) {
   const [draft,setDraft]=useState<Person>(()=>{
     const initial=structuredClone(person??blank)
@@ -84,7 +84,7 @@ export default function PersonForm({person,onSave,onCancel,onKosa,lockedDepartme
             onChange={v=>{setDraft({...draft,[key]:v});setError('')}}/>)}</div></section>}
         {tab==='careers'&&<CareerFields rows={draft.careers} errors={errors}
           onChange={careers=>setDraft({...draft,careers})}/>}
-        {tab==='assignments'&&<AssignmentFields rows={draft.assignments} errors={errors} monthly={monthly} initialAgency={initialAgency}
+        {tab==='assignments'&&<AssignmentFields rows={draft.assignments} errors={errors} monthly={monthly} initialCategory={initialCategory}
           onChange={assignments=>setDraft({...draft,assignments})}/>}
         {tab==='certificate'&&<section className="pf-panel"><div className="pf-section-heading"><div>
           <h3>KOSA 경력증명서</h3><p>스캔한 경력증명서 PDF를 인식해 경력 이력과 기술등급에 반영합니다.</p></div></div>

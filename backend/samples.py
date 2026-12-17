@@ -3,7 +3,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 from random import Random
 
-from .models import AGENCIES, as_month, month_index
+from .models import as_month, month_index
 
 
 NAMES = (
@@ -21,6 +21,8 @@ PROJECTS = (
     ('공공데이터 품질관리', 'AI 학습데이터 구축', '디지털 공공서비스 개선', '데이터 활용 실증'),
     ('공공 AI 활용 연구', '데이터 표준화 연구', '지역 디지털 전환 연구', '데이터 거버넌스 연구'),
 )
+GROUPS = (('SI', '서울시'), ('SI', 'NIA'), ('연구과제', ''))   # 분야 and 기관 of the three groups of examples
+RESEARCH_AGENCIES = ('기타', 'NIA', '서울시')                 # a 연구과제 can be for any agency
 AGENCY_ORDER = (
     0, 1, 2, 0, 0, 1, 2, 0, 1, 0, 0, 2,
     0, 1, 0, 2, 1, 0, 1, 0, 2, 0, 1, 0,
@@ -38,10 +40,12 @@ def month_date(index, day):
     return date(year, month, min(day, monthrange(year, month)[1]))
 
 
-def assignment(agency, project, start, end, mm, overrides=None):
+def assignment(group, ordinal, project, start, end, mm, overrides=None):
     start, end = start.isoformat(), end.isoformat()
+    category, agency = GROUPS[group]
     return {
-        'agency': AGENCIES[agency], 'project': project, 'start': start, 'end': end,
+        'category': category, 'agency': agency or RESEARCH_AGENCIES[ordinal % len(RESEARCH_AGENCIES)],
+        'project': project, 'start': start, 'end': end,
         'monthCount': month_index(end) - month_index(start) + 1,
         'monthlyMM': mm, 'overrides': overrides or {},
     }
@@ -74,14 +78,14 @@ def sample_people(today=None):
             overrides[as_month(current - lag)] = round(mm * 0.6, 2)
         if lag > 2 and index % 5 == 1:
             overrides[as_month(current - 2)] = round(mm * 0.7, 2)
-        active = assignment(agency, PROJECTS[agency][ordinal % 4], start, end, mm, overrides)
+        active = assignment(agency, ordinal, PROJECTS[agency][ordinal % 4], start, end, mm, overrides)
 
         # Historical rows contribute to different months and can be for another agency.
-        hist_agency = (agency + (index % 3 == 1)) % len(AGENCIES)
+        hist_agency = (agency + (index % 3 == 1)) % len(GROUPS)
         hist_end_month = current - max(2 + index % 4, lag + 1)
         hist_start_month = hist_end_month - (1 + index % 3)
         historical = assignment(
-            hist_agency, PROJECTS[hist_agency][(ordinal + 2) % 4] + ' 사전과제',
+            hist_agency, ordinal, PROJECTS[hist_agency][(ordinal + 2) % 4] + ' 사전과제',
             month_date(hist_start_month, rng.randint(2, 16)),
             month_date(hist_end_month, rng.randint(14, 26)),
             rng.choice((0.15, 0.2, 0.25, 0.35, 0.4)),

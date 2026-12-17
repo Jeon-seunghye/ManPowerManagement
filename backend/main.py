@@ -17,8 +17,8 @@ from backend import envfile
 envfile.load()   # settings such as the NVIDIA API key, from the .env file beside run.bat
 from backend.career_metadata import preserve_career_metadata
 from backend import kosa, kosa_ocr
-from backend.models import (Agency, Career, MonthlyStatistic, Person, PersonInput, ProjectInput, check_month,
-                            employee_key, model_dict, month_index)
+from backend.models import (Agency, Career, Category, MonthlyStatistic, Person, PersonInput, ProjectInput,
+                            check_month, employee_key, model_dict, month_index)
 from backend.storage import database, init_db, insert_person, json_text, read_person, rebuild_statistics
 from backend.allocation import graded, require_capacity, require_department, visible_profile
 from backend.authentication import auth_router, current_user, init_auth
@@ -123,12 +123,14 @@ def create_project(project: ProjectInput, user=Depends(current_user)):
             person_id = profile.pop('id')
             require_department(user, profile['department'])
             name = profile['name']
-            if any(item['agency'] == project.agency and item['project'] == project.project
+            if any(item['category'] == project.category and item['agency'] == project.agency
+                   and item['project'] == project.project
                    and item['start'] <= project.end and item['end'] >= project.start
                    for item in profile['assignments']):
                 raise HTTPException(409, f'{name} 님은 같은 기간에 이미 이 사업에 투입되어 있습니다.')
             profile['assignments'] = profile['assignments'] + [{
-                'agency': project.agency, 'project': project.project, 'start': project.start, 'end': project.end,
+                'category': project.category, 'agency': project.agency, 'project': project.project,
+                'start': project.start, 'end': project.end,
                 'monthlyMM': member.monthlyMM, 'monthCount': months, 'overrides': {}}]
             try:
                 require_capacity(profile)
@@ -252,22 +254,27 @@ def put_filters(filters: Any = Body(...), user=Depends(current_user)):
         )
     return filters
 @app.get('/api/statistics', response_model=List[MonthlyStatistic])
-def get_statistics(month: Optional[str] = None, agency: Optional[Agency] = None, user=Depends(current_user)):
-    """Return saved totals; optionally restrict them to an ISO month and/or agency."""
+def get_statistics(month: Optional[str] = None, category: Optional[Category] = None,
+                   agency: Optional[Agency] = None, user=Depends(current_user)):
+    """Return saved totals; optionally restrict them to an ISO month, a 분야 and/or a 기관."""
     if month is not None:
         try:
             check_month(month)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
-    sql = '''SELECT month, agency, headcount, monthly_mm AS monthlyMM
+    sql = '''SELECT month, category, agency, headcount, monthly_mm AS monthlyMM
              FROM monthly_statistics WHERE 1 = 1'''
     parameters = []
     if month is not None:
         sql += ' AND month = ?'
         parameters.append(month)
+    if category is not None:
+        sql += ' AND category = ?'
+        parameters.append(category)
     if agency is not None:
         sql += ' AND agency = ?'
         parameters.append(agency)
-    sql += " ORDER BY month, CASE agency WHEN '서울시' THEN 0 WHEN 'NIA' THEN 1 ELSE 2 END"
+    sql += (" ORDER BY month, CASE category WHEN 'SI' THEN 0 ELSE 1 END,"
+            " CASE agency WHEN '서울시' THEN 0 WHEN 'NIA' THEN 1 ELSE 2 END")
     with database() as db:
         return [dict(row) for row in db.execute(sql, parameters)]
